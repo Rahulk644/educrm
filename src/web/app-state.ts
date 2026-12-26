@@ -5,7 +5,8 @@ export type AppState = {
   me: Me;
   open(studentId: string): void;
   close(): void;
-  toast(message: string, options?: { studentId?: string; channel?: Channel; bad?: boolean }): void;
+  /** `studentId` lets people open the student from the notice. `about` only says whose it is. */
+  toast(message: string, options?: { studentId?: string; about?: string; channel?: Channel; bad?: boolean }): void;
   startVideo(room: { room: string; name: string; iceServers?: RTCIceServer[] }): void;
   /** The student on screen, so the demo phone knows whose it is. */
   focus(studentId: string): void;

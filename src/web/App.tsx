@@ -64,7 +64,7 @@ export function App() {
 }
 
 type Page = { route: string; name: string; icon: typeof IconUsers; view: React.ReactNode; title?: string };
-type Toast = { id: number; message: string; studentId?: string; channel?: Channel; bad?: boolean };
+type Toast = { id: number; message: string; studentId?: string; about?: string; channel?: Channel; bad?: boolean };
 
 function Office({ me, gate, recheck }: { me: Me; gate: GateState; recheck(): Promise<void> }) {
   useLive();
@@ -96,7 +96,13 @@ function Office({ me, gate, recheck }: { me: Me; gate: GateState; recheck(): Pro
 
   const toast = useCallback((message: string, options: Omit<Toast, 'id' | 'message'> = {}) => {
     const id = (counter.current += 1);
-    setToasts((all) => [...all.slice(-3), { id, message, ...options }]);
+    const who = options.studentId ?? options.about;
+    setToasts((all) => {
+      // One notice per student. The demo's own says who got them, so its words stay.
+      const twin = who ? all.find((t) => (t.studentId ?? t.about) === who) : undefined;
+      const words = twin?.about && !options.about ? twin.message : message;
+      return [...all.filter((t) => t !== twin).slice(-3), { ...twin, ...options, id, message: words }];
+    });
     setTimeout(() => setToasts((all) => all.filter((t) => t.id !== id)), options.bad ? 7000 : 5000);
   }, []);
 
@@ -190,7 +196,7 @@ function Office({ me, gate, recheck }: { me: Me; gate: GateState; recheck(): Pro
       {phone && (focus ? <Phone studentId={focus} onClose={() => setPhone(false)} /> : null)}
       <div className="toasts" role="status">
         {toasts.map((t) => (
-          <button key={t.id} className="toast" style={t.bad ? { borderColor: 'var(--late)' } : undefined} onClick={() => { setToasts((all) => all.filter((x) => x.id !== t.id)); if (t.studentId) setOpenId(t.studentId); }}>
+          <button key={t.id} className="toast" style={t.bad ? { borderColor: 'var(--late)' } : undefined} onClick={() => { setToasts((all) => (t.studentId ? [] : all.filter((x) => x.id !== t.id))); if (t.studentId) setOpenId(t.studentId); }}>
             {t.channel && <ChannelIcon channel={t.channel} size={18} />}<span className="grow">{t.message}</span>{t.studentId && <span className="strong" style={{ color: 'var(--blue-ink)' }}>Open</span>}
           </button>
         ))}
@@ -226,8 +232,8 @@ function DemoBar({ me, gate, phone, setPhone, recheck, toast, focus }: { me: Me;
   };
   const newcomer = async () => {
     const response = await transport().office('/sim/newcomer', { method: 'POST', body: '{}' });
-    const got = (await response.json()) as { owner: string | null; name: string; channel: Channel } | null;
-    if (got) toast(`${got.name} got in touch by ${CHANNEL_NAME[got.channel]}. Given to ${got.owner ?? 'the next free counsellor'}.`);
+    const got = (await response.json()) as { studentId: string; owner: string | null; name: string; channel: Channel } | null;
+    if (got) toast(`${got.name} got in touch by ${CHANNEL_NAME[got.channel]}. Given to ${got.owner ?? 'the next free counsellor'}.`, { about: got.studentId, channel: got.channel });
   };
   return (
     <div className="demo-bar" role="toolbar" aria-label="Demo controls" style={{ height: 'var(--bar)' }}>

@@ -80,9 +80,9 @@ export const EMAILS: [string, string, string][] = [
   ['Documents for admission', 'Sir/Madam, which documents are needed for {p}? I have my Class 10 marksheet with me now.', 'Hi {f}, Class 10 and 12 marksheets, a photo and one ID are enough. Class 12 can follow in July.'],
 ];
 
-export const FRESH: { channel: 'whatsapp' | 'sms' | 'email' | 'call'; text: string; programme?: string }[] = [
-  { channel: 'whatsapp', text: 'Hello, I want to know about BBA admission. Hostel available?' },
-  { channel: 'whatsapp', text: 'B.Tech CSE ki fees kitni hai?' },
+/** What new students say, in the order the "New student" button goes through them. */
+export const FRESH: { channel: 'whatsapp' | 'sms' | 'email' | 'call'; text: string }[] = [
+  { channel: 'whatsapp', text: 'B.Tech CSE ki fees kitni hai? Hostel bhi chahiye' },
   { channel: 'sms', text: 'Pls call me about MBA admission' },
   { channel: 'email', text: 'Hello, I am in Class 12 commerce and interested in B.Com (Hons). Could you share the fee and scholarship details?' },
   { channel: 'call', text: '' },

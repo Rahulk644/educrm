@@ -160,10 +160,10 @@ export function createSimulator(core: Core, gateway: (request: Request) => Promi
     return sid;
   };
 
-  /** Someone new gets in touch, on a channel of their own choosing. */
+  /** Someone new gets in touch. The channels come round in the same order, so a demo can be rehearsed. */
+  let turn = 0;
   const newcomer = async (wanted?: Channel) => {
-    const fresh = FRESH.filter((f) => !wanted || f.channel === wanted);
-    const said = fresh[Math.floor(Math.random() * fresh.length)] ?? FRESH[0]!;
+    const said = FRESH.find((f) => f.channel === wanted) ?? FRESH[turn++ % FRESH.length]!;
     const one = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)]!;
     const name = `${one(FIRST)} ${one(LAST)}`;
     const serial = 50_000 + Math.floor(Math.random() * 40_000);

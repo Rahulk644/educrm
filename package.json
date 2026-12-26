@@ -17,6 +17,7 @@
     "backup": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning src/server/backup-now.ts",
     "restore": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning src/server/backup-now.ts --restore",
     "check": "tsc -p .",
+    "pretest": "npm run build",
     "test": "node --disable-warning=ExperimentalWarning --test \"tests/*.test.ts\"",
     "load-test": "node --disable-warning=ExperimentalWarning scripts/load-test.ts"
   },

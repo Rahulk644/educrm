@@ -1,7 +1,8 @@
 import { X509Certificate } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:https';
 import type { IncomingMessage } from 'node:http';
+import { createServer as createTcpServer } from 'node:net';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
@@ -18,6 +19,23 @@ import { watchMailbox } from './mailbox.ts';
 import { openDb } from './sqlite.ts';
 import { staticFiles } from './static.ts';
 
+const host = env.OFFICE_HOST ?? (demo ? '127.0.0.1' : '0.0.0.0');
+const gatewayHost = env.GATEWAY_HOST ?? '127.0.0.1';
+
+// Ports first, so a second copy started by mistake says so and touches nothing.
+const problemWith = (port: number, at: string) =>
+  new Promise<string | null>((done) => {
+    const probe = createTcpServer().once('error', (e: NodeJS.ErrnoException) => done(e.code ?? e.message)).listen(port, at, () => probe.close(() => done(null)));
+  });
+for (const [name, port, at] of [['OFFICE_PORT', ports.office, host], ['GATEWAY_PORT', ports.gateway, gatewayHost], ...(demo ? [['HOME_PORT', ports.home, '127.0.0.1'] as const] : [])] as const) {
+  const problem = await problemWith(port, at);
+  if (!problem) continue;
+  console.error(problem === 'EADDRINUSE' ? `\nPort ${port} is already in use. If EduCRM is running in another window, close it there. If not, set ${name} to another number in .env.\n` : `\nCannot open port ${port} on ${at}: ${problem}. ${name} and ${name.replace('PORT', 'HOST')} are set in .env.\n`);
+  process.exit(1);
+}
+
+// The made-up office starts afresh each time, so its "waiting 18 min" is true. Only ever its own folder, never one named in .env.
+if (demo && !env.EDUCRM_DATA && !process.argv.includes('--keep')) rmSync(dataDir, { recursive: true, force: true });
 mkdirSync(dataDir, { recursive: true, mode: 0o700 });
 const db = openDb(join(dataDir, 'educrm.db'));
 const master = masterKey();
@@ -77,13 +95,12 @@ publicSide.get('*', (c) => studentFiles(c.req.path));
 type Incoming = { incoming: IncomingMessage };
 const secure = existsSync(tlsFiles.cert) && existsSync(tlsFiles.key) ? { cert: readFileSync(tlsFiles.cert), key: readFileSync(tlsFiles.key) } : null;
 const tls = secure ? { createServer, serverOptions: secure } : {};
-const host = env.OFFICE_HOST ?? (demo ? '127.0.0.1' : '0.0.0.0');
 
 // The address comes from the TCP connection itself. No header can change it.
 const address = (raw: unknown): Facts => ({ ip: (raw as Incoming).incoming.socket.remoteAddress ?? '' });
 const servers = [
   serve({ fetch: (request, raw) => officeSide.fetch(request, address(raw)), port: ports.office, hostname: host, ...tls }),
-  serve({ fetch: (request, raw) => publicSide.fetch(request, address(raw)), port: ports.gateway, hostname: env.GATEWAY_HOST ?? '127.0.0.1' }),
+  serve({ fetch: (request, raw) => publicSide.fetch(request, address(raw)), port: ports.gateway, hostname: gatewayHost }),
 ];
 // Demo only: the same office app, told that every visitor is on home broadband. It can only refuse.
 if (demo) servers.push(serve({ fetch: (request) => officeSide.fetch(request, { ip: '49.36.112.8' }), port: ports.home, hostname: '127.0.0.1' }));

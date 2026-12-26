@@ -15,7 +15,7 @@ npm ci
 npm run demo
 ```
 
-Open the first address it prints. That registers your PC, and then you pick who to be. The office is made up: 429 students and 15 staff. Their stored numbers all start +91 00000 and their emails end in example.com, so nothing can reach a real person. The synthetic data comes from [`src/core/demo/seed.ts`](src/core/demo/seed.ts) and tells the same stories every time.
+Open the first address it prints. That registers your PC, and then you pick who to be. The office is made up: 429 students and 15 staff. Their stored numbers all start +91 00000 and their emails end in example.com, so nothing can reach a real person. The synthetic data comes from [`src/core/demo/seed.ts`](src/core/demo/seed.ts) and tells the same stories every time. Each start makes a fresh office. To carry on with the last one, use `npm run demo -- --keep`.
 
 ## Look around in three minutes
 

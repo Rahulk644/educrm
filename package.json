@@ -1,0 +1,49 @@
+{
+  "name": "educrm",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Admissions CRM that keeps student data inside the office and puts every channel on one timeline.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "demo": "npm run build && node --env-file-if-exists=.env --disable-warning=ExperimentalWarning src/server/index.ts --demo",
+    "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning src/server/index.ts",
+    "setup": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning src/server/setup.ts",
+    "account": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning src/server/account.ts",
+    "build": "vite build && vite build --mode student",
+    "build:one-file": "vite build --mode preview && node scripts/one-file.mjs",
+    "backup": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning src/server/backup-now.ts",
+    "restore": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning src/server/backup-now.ts --restore",
+    "check": "tsc -p .",
+    "test": "node --disable-warning=ExperimentalWarning --test \"tests/*.test.ts\"",
+    "load-test": "node --disable-warning=ExperimentalWarning scripts/load-test.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.2.0",
+    "@noble/ciphers": "^2.5.0",
+    "@noble/hashes": "^2.5.1",
+    "hono": "^5.0.6",
+    "imapflow": "^2.15.2",
+    "mailparser": "^3.15.14",
+    "nodemailer": "^11.4.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/anek-devanagari": "^6.0.0",
+    "@fontsource-variable/anek-latin": "^6.0.0",
+    "@tabler/icons-react": "^3.62.0",
+    "@types/mailparser": "^3.9.0",
+    "@types/node": "^26.6.12",
+    "@types/nodemailer": "^8.0.2",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/sql.js": "^1.16.1",
+    "@vitejs/plugin-react": "^6.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sql.js": "^1.17.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

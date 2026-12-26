@@ -42,6 +42,14 @@ export async function seed(core: Core, { students = 420 } = {}) {
     return at < now - 4 * HOUR ? at : at - DAY;
   };
 
+  /** Nobody counsels at 2 am: a time at night moves to the next morning. */
+  const awake = (at: number) => {
+    const hour = (at - startOfDay(at)) / HOUR;
+    return hour >= 9.5 && hour < 20 ? at : startOfDay(at) + (hour < 9.5 ? 0 : DAY) + between(9.5, 11) * HOUR;
+  };
+  const earlier = now - 5 * HOUR;
+  const latest = awake(earlier) === earlier ? earlier : startOfDay(earlier) + (earlier - startOfDay(earlier) < 9.5 * HOUR ? -DAY : 0) + 20 * HOUR;
+
   db.exec(DEMO_TABLE);
   const { kty, crv, x, y } = await crypto.subtle.exportKey('jwk', (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])).publicKey);
   const publicKey = JSON.stringify({ kty, crv, x, y });
@@ -141,7 +149,7 @@ export async function seed(core: Core, { students = 420 } = {}) {
       else addEvent(core, { studentId: id, at, channel: source === 'Education fair' || source === 'Referral' ? 'walkin' : 'webchat', direction: 'in', kind: 'form', text: opener });
       assigned(id, at + 1000, owner.id, programme, language);
 
-      const step = (min: number, max: number) => (at = Math.round(Math.min(at + between(min, max), now - 5 * HOUR)));
+      const step = (min: number, max: number) => (at = Math.round(Math.max(at, Math.min(awake(at + between(min, max)), latest))));
       step(2 * MINUTE, chance(0.82) ? 14 * MINUTE : 80 * MINUTE);
       reached(id, at);
       if (chance(0.75)) {

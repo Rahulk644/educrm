@@ -154,9 +154,9 @@ function Office({ me, gate, recheck }: { me: Me; gate: GateState; recheck(): Pro
   };
 
   return (
-    <AppContext value={app}>
+    <AppContext value={app}><div style={{ display: 'contents', '--bar': me.demo ? '38px' : '0px' } as React.CSSProperties}>
       {me.demo && <DemoBar me={me} gate={gate} phone={phone} setPhone={setPhone} recheck={recheck} toast={toast} focus={focus} />}
-      <div className={phone && focus ? 'shell beside-phone' : 'shell'} style={me.demo ? { height: 'calc(100% - 38px)' } : undefined}>
+      <div className={phone && focus ? 'shell beside-phone' : 'shell'} style={{ height: 'calc(100% - var(--bar))' }}>
         <nav className="nav" aria-label="Main">
           <div className="brand"><Mark /><span>EduCRM<small className="clip">{me.institute}</small></span></div>
           {pages.map((p) => (
@@ -182,7 +182,7 @@ function Office({ me, gate, recheck }: { me: Me; gate: GateState; recheck(): Pro
       {openId && (
         <>
           <div className="sheet-back" onClick={() => setOpenId(null)} />
-          <div className="sheet" role="dialog" aria-label="Student"><StudentView id={openId} onClose={() => setOpenId(null)} closeIcon={matchMedia('(max-width: 820px)').matches ? 'back' : 'x'} /><Watermark me={me} /></div>
+          <div className={phone && focus ? 'sheet beside' : 'sheet'} role="dialog" aria-label="Student"><StudentView id={openId} onClose={() => setOpenId(null)} closeIcon={matchMedia('(max-width: 820px)').matches ? 'back' : 'x'} /><Watermark me={me} /></div>
         </>
       )}
       {finding && <Palette pages={pages} onClose={() => setFinding(false)} />}
@@ -195,7 +195,7 @@ function Office({ me, gate, recheck }: { me: Me; gate: GateState; recheck(): Pro
           </button>
         ))}
       </div>
-    </AppContext>
+    </div></AppContext>
   );
 }
 
@@ -230,7 +230,7 @@ function DemoBar({ me, gate, phone, setPhone, recheck, toast, focus }: { me: Me;
     if (got) toast(`${got.name} got in touch by ${CHANNEL_NAME[got.channel]}. Given to ${got.owner ?? 'the next free counsellor'}.`);
   };
   return (
-    <div className="demo-bar" role="toolbar" aria-label="Demo controls" style={{ height: 38 }}>
+    <div className="demo-bar" role="toolbar" aria-label="Demo controls" style={{ height: 'var(--bar)' }}>
       <span className="strong">Demo</span>
       {gate.demoAccounts.map((a) => <button key={a.id} aria-pressed={a.id === me.id} onClick={() => a.id !== me.id && void as(a.id)}>{ROLE_NAME[a.role]}</button>)}
       <span style={{ width: 8, flex: 'none' }} />

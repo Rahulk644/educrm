@@ -91,7 +91,7 @@ if (demo) servers.push(serve({ fetch: (request) => officeSide.fetch(request, { i
 const stopping = new AbortController();
 if (env.IMAP_HOST && !core.providers.simulated.includes('email')) void watchMailbox(core, gateway.take, stopping.signal);
 
-const backupDir = env.BACKUP_DIR ?? join(dataDir, 'backups');
+const backupDir = env.BACKUP_DIR || join(dataDir, 'backups');
 const nightly = () => {
   const next = startOfDay(core.now()) + 2 * HOUR;
   setTimeout(() => {

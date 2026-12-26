@@ -14,7 +14,7 @@ export const ports = { office: Number(env.OFFICE_PORT ?? 4000), gateway: Number(
 export const publicUrl = (env.PUBLIC_URL ?? `http://localhost:${ports.gateway}`).replace(/\/$/, '');
 
 /** Your own certificate if you set one in .env, otherwise the one "npm run setup" made. */
-export const tlsFiles = { cert: env.TLS_CERT ?? join(dataDir, 'tls', 'educrm.crt'), key: env.TLS_KEY ?? join(dataDir, 'tls', 'educrm.key') };
+export const tlsFiles = { cert: env.TLS_CERT || join(dataDir, 'tls', 'educrm.crt'), key: env.TLS_KEY || join(dataDir, 'tls', 'educrm.key') };
 
 /** One 32-byte key opens everything. It sits beside the database only until you move it to an environment variable or a USB key. */
 export function masterKey() {
@@ -37,7 +37,7 @@ export function providers(): Providers {
   if (has('WHATSAPP_PHONE_NUMBER_ID', 'WHATSAPP_TOKEN', 'WHATSAPP_APP_SECRET', 'WHATSAPP_VERIFY_TOKEN')) {
     live.add('whatsapp');
     real.whatsapp = {
-      base: env.WHATSAPP_API_BASE ?? 'https://graph.facebook.com/v23.0',
+      base: env.WHATSAPP_API_BASE ?? 'https://graph.facebook.com/v26.0',
       phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID!, token: env.WHATSAPP_TOKEN!, appSecret: env.WHATSAPP_APP_SECRET!, verifyToken: env.WHATSAPP_VERIFY_TOKEN!,
     };
   }

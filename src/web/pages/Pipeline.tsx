@@ -59,10 +59,12 @@ export function Pipeline() {
                 {col.students.map((s) => (
                   <button key={s.id} className={dragged?.id === s.id ? 'card drag' : 'card'} draggable onDragStart={() => setDragged(s)} onDragEnd={() => setDragged(null)} onClick={() => open(s.id)}>
                     <span className="strong clip">{s.name}</span>
-                    <span className="small muted clip">{s.programme ?? 'Programme not said'}</span>
-                    <span className="row small" style={{ justifyContent: 'space-between' }}>
+                    <span className="row small muted" style={{ gap: 6 }}>
+                      <span className="clip grow">{s.programme ?? 'Programme not said'}</span>
+                      {me.role !== 'counsellor' && s.owner && <span className="tiny" style={{ flex: 'none' }}>{firstName(s.owner.name)}</span>}
+                    </span>
+                    <span className="small">
                       {s.waitingSince ? <span className="chip soon" style={{ height: 20 }}>Waiting {span(Date.now() - s.waitingSince)}</span> : <span className="tiny">{span(Date.now() - s.stageAt)} here</span>}
-                      {me.role !== 'counsellor' && s.owner && <span className="tiny">{firstName(s.owner.name)}</span>}
                     </span>
                   </button>
                 ))}

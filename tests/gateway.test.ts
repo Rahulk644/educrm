@@ -35,7 +35,7 @@ test('seven channels, one student, one timeline', async () => {
   const [id] = byPhone(phone);
   assert.ok(id);
   await sms('inbound', { SmsSid: 'sms-1', From: phone, To: 'x', Body: 'Pls call after 4' });
-  await voice('inbound', { CallSid: 'call-1', CallFrom: phone, DialCallDuration: '95' });
+  await voice('inbound', { CallSid: 'call-1', CallFrom: phone, DialCallStatus: 'completed', DialCallDuration: '95' });
   const chat = (await (await post('/gw/chat/start', JSON.stringify({ name: 'Meena Joshi', phone, email: 'meena.joshi@example.com', message: 'Hi from the website', consent: true }), json)).json()) as { token: string };
   await post(`/gw/email/${o.core.providers.mailbox.webhookSecret}`, JSON.stringify({ FromFull: { Email: 'Meena.Joshi@example.com', Name: 'Meena' }, Subject: 'Fees', TextBody: 'Please send the fee structure.\n\nOn Mon, 21 Dec 2026 Priya wrote:\n> earlier text', MessageID: 'mail-1' }), json);
   await kavita.post('/api/students', { name: 'Meena Joshi', phone, here: true, consent: true });
@@ -265,6 +265,26 @@ describe('calls and video', () => {
     const student = (await priya.get<StudentDetail>(`/api/students/${id}`)).body;
     assert.equal(student.stage, 'counselling');
     assert.ok(!last(student, 'note').text!.includes('98111'), 'numbers in notes are hidden too');
+  });
+
+  test('an unanswered incoming call is missed, however long it rang', async () => {
+    const phone = demoPhone(70012);
+    await voice('inbound', { CallSid: 'call-2', CallFrom: phone, DialCallStatus: 'no-answer', DialCallDuration: '24' });
+    const student = await open(byPhone(phone)[0]!);
+    const call = student.events.find((e) => e.kind === 'call')!;
+    assert.deepEqual([call.status, call.meta.seconds, student.waitingSince !== null], ['missed', undefined, true]);
+  });
+
+  test('SMS delivery reports are understood in both of the forms Exotel documents', async () => {
+    const id = o.db.get<{ id: string }>(`SELECT id FROM students WHERE name = 'Ria Fernandes'`)!.id;
+    for (const [status, shown] of [['delivered', 'delivered'], ['sent', 'delivered'], ['failed', 'failed'], ['failed-dnd', 'failed']] as const) {
+      const real = o.core.http;
+      o.core.http = async () => Response.json({ SMSMessage: { Sid: `sid-${status}` } });
+      const { body } = await kavita.post<{ id: string }>(`/api/students/${id}/messages`, { channel: 'sms', templateId: 'visit' });
+      o.core.http = real;
+      await sms('status', { SmsSid: `sid-${status}`, Status: status, DetailedStatus: 'x' });
+      assert.equal(o.db.get<{ status: string }>(`SELECT status FROM events WHERE id = ?`, body.id)!.status, shown, status);
+    }
   });
 
   test("a student's incoming call rings their own counsellor", async () => {

@@ -20,6 +20,6 @@ if (process.argv.includes('--restore')) {
   renameSync(`${live}.restored`, live);
   console.log(`Restored. The database that was here is kept as ${kept}. Start EduCRM with "npm start".`);
 } else {
-  const { target, bytes } = backup(openDb(live), masterKey(), env.BACKUP_DIR ?? join(dataDir, 'backups'));
+  const { target, bytes } = backup(openDb(live), masterKey(), env.BACKUP_DIR || join(dataDir, 'backups'));
   console.log(`Saved ${target} (${Math.ceil(bytes / 1024).toLocaleString('en-IN')} KB)`);
 }

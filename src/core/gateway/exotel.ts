@@ -65,14 +65,16 @@ export function parseCallStatus(fields: Fields): StatusUpdate | null {
 export function parseInboundCall(fields: Fields): Inbound | null {
   const from = fields.CallFrom ?? fields.From;
   if (!fields.CallSid || !from) return null;
+  // The duration counts ringing too, so only the status says whether anyone picked up.
+  const answered = fields.DialCallStatus === 'completed';
   const seconds = Number(fields.DialCallDuration ?? 0);
   return {
     channel: 'call',
     kind: 'call',
     providerId: fields.CallSid,
     phone: from,
-    status: seconds > 0 ? 'completed' : 'missed',
-    meta: seconds > 0 ? { seconds } : {},
+    status: answered ? 'completed' : 'missed',
+    meta: answered && seconds ? { seconds } : {},
   };
 }
 
@@ -83,6 +85,6 @@ export function parseSms(fields: Fields): Inbound | null {
 
 export function parseSmsStatus(fields: Fields): StatusUpdate | null {
   if (!fields.SmsSid || !fields.Status) return null;
-  const status = { sent: 'delivered', failed: 'failed', 'failed-dnd': 'failed' }[fields.Status] ?? 'sent';
+  const status = { sent: 'delivered', delivered: 'delivered', failed: 'failed', 'failed-dnd': 'failed' }[fields.Status] ?? 'sent';
   return { channel: 'sms', providerId: fields.SmsSid, status, error: status === 'failed' ? (fields.DetailedStatus ?? 'Not delivered') : undefined };
 }

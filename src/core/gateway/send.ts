@@ -227,7 +227,8 @@ export async function startVideo(core: Core, actor: Actor, studentId: string) {
   const token = randomToken(16);
   const room = newId('room');
   const link = `${core.publicUrl}/v/${token}`;
-  const text = `${values(core, student).counsellor} from ${core.settings.institute} is ready to talk by video. Join here: ${link}`;
+  const invite = TEMPLATES.find((t) => t.id === 'video_invite')!;
+  const text = fill(invite.body, { ...values(core, student), link });
   const online = core.db.get(`SELECT 1 FROM chats WHERE student_id = ? AND created_at > ?`, studentId, core.now() - 10 * MINUTE);
   const channel: Channel = online ? 'webchat' : whatsappWindow(core, studentId) ? 'whatsapp' : 'sms';
   mustBeOn(core, channel);
@@ -239,7 +240,6 @@ export async function startVideo(core: Core, actor: Actor, studentId: string) {
     addEvent(core, { studentId, channel: 'webchat', direction: 'out', kind: 'message', text, userId: actor.userId, status: 'delivered', meta: { auto: true } });
   } else {
     const to = reveal(core, contact!, studentId, channel, actor);
-    const invite = TEMPLATES.find((t) => t.id === 'video_invite')!;
     await through(core, channel, eventId, () =>
       channel === 'whatsapp'
         ? whatsapp.send(core.providers.whatsapp, core.http, to, { text })

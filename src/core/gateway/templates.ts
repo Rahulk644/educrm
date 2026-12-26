@@ -103,7 +103,7 @@ export const TEMPLATES: Registered[] = [
     id: 'video_invite',
     name: 'Video call link',
     topic: null,
-    body: '{{counsellor}} from {{institute}} is ready to talk by video. Join with the link in this message.',
+    body: '{{counsellor}} from {{institute}} is ready to talk by video. Join here: {{link}}',
     channels: both,
     approvedFor: both,
     dltId: 'DLT-0007',

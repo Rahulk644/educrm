@@ -1,0 +1,23 @@
+# Starts EduCRM with the PC and keeps it running. Linux only.
+#   sudo cp deploy/educrm.service /etc/systemd/system/ && sudo systemctl enable --now educrm
+
+[Unit]
+Description=EduCRM
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=educrm
+WorkingDirectory=/opt/educrm
+ExecStart=/usr/bin/env npm start --silent
+Restart=always
+RestartSec=2
+# It may write to its own data folder and nowhere else.
+ProtectSystem=strict
+ReadWritePaths=/opt/educrm/data
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

@@ -81,7 +81,7 @@ export function createSimulator(core: Core, gateway: (request: Request) => Promi
     const studentId = personByPhone(form.get('To') ?? '');
     const id = `sms${randomToken(12)}`;
     keepLink(studentId, form.get('Body') ?? '');
-    later(700, () => exotelWebhook('/gw/sms/:secret/status', { SmsSid: id, Status: 'sent' }));
+    later(700, () => exotelWebhook('/gw/sms/:secret/status', { SmsSid: id, Status: 'delivered', DetailedStatus: 'DELIVERED_TO_HANDSET' }));
     if (studentId) later(10, () => changed(studentId));
     return c.json({ SMSMessage: { Sid: id, Status: 'queued' } });
   });
@@ -124,7 +124,7 @@ export function createSimulator(core: Core, gateway: (request: Request) => Promi
     calls.delete(sid);
     const seconds = call.state === 'connected' ? Math.max(1, Math.round((core.now() - call.startedAt) / 1000)) : 0;
     if (call.incoming) {
-      await exotelWebhook('/gw/voice/:secret/inbound', { CallSid: sid, CallFrom: person(call.studentId).phone, Direction: 'incoming', DialCallDuration: String(seconds) });
+      await exotelWebhook('/gw/voice/:secret/inbound', { CallSid: sid, CallFrom: person(call.studentId).phone, Direction: 'incoming', DialCallStatus: seconds ? 'completed' : 'no-answer', DialCallDuration: String(seconds) });
     } else {
       await status(call, { EventType: 'terminal', Status: seconds ? 'completed' : 'no-answer', ConversationDuration: seconds });
     }
@@ -168,7 +168,7 @@ export function createSimulator(core: Core, gateway: (request: Request) => Promi
     const name = `${one(FIRST)} ${one(LAST)}`;
     const serial = 50_000 + Math.floor(Math.random() * 40_000);
     const from = { name, phone: demoPhone(serial), email: `${name.toLowerCase().replace(' ', '.')}${serial}@example.com` };
-    if (said.channel === 'call') await exotelWebhook('/gw/voice/:secret/inbound', { CallSid: `in${randomToken(8)}`, CallFrom: from.phone, Direction: 'incoming', DialCallDuration: '0' });
+    if (said.channel === 'call') await exotelWebhook('/gw/voice/:secret/inbound', { CallSid: `in${randomToken(8)}`, CallFrom: from.phone, Direction: 'incoming', DialCallStatus: 'no-answer', DialCallDuration: '24' });
     else await write(from, said.channel, said.text);
     const [kind, value] = said.channel === 'email' ? (['email', from.email] as const) : (['phone', from.phone] as const);
     const found = db.get<{ student_id: string }>(`SELECT student_id FROM contacts WHERE lookup = ?`, core.vault.lookup(kind, value));

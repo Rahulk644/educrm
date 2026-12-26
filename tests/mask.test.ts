@@ -17,10 +17,16 @@ test('finds landlines and numbers from other countries', () => {
   assert.deepEqual(phones('Home is 011-2345 6789'), ['+911123456789']);
   assert.deepEqual(phones('Papa is in Dubai, +971 50 123 4567'), ['+971501234567']);
   assert.deepEqual(phones('+1 (415) 555-2671'), ['+14155552671']);
+  assert.deepEqual(phones('Home is 11 2345 6789'), ['+911123456789'], 'without its 0');
+});
+
+test('hides any other ten digits, unless the words before them say what they are', () => {
+  for (const text of ['1234567890', '12345 67890', '00000 22334', 'call 0000000001']) assert.equal(phones(text).length, 1, text);
+  assert.deepEqual(phones('My application number is 9876543210'), ['+919876543210'], 'it could still be a mobile');
 });
 
 test('leaves other numbers alone', () => {
-  for (const text of ['My marks are 92 88 91 76 85', '92 88 91 76 85 in 5 subjects', '₹1,45,000 a year', 'Roll no 20261234', 'Batch 2026-2030', '12345 67890', 'Order 98765432101234567', 'PIN 226001', 'Visit on 05-01-2027 100 seats', 'Paid, UPI ref 412345678901']) {
+  for (const text of ['My marks are 92 88 91 76 85', '92 88 91 76 85 in 5 subjects', '₹1,45,000 a year', 'Roll no 20261234', 'Batch 2026-2030', 'Order 98765432101234567', 'PIN 226001', 'Visit on 05-01-2027 100 seats', 'Free on 2027-01-05 10 am', 'Paid, UPI ref 412345678901', 'My application number is 2635101234', 'Marks 45 67 89 90 78']) {
     assert.equal(saved(text), text);
   }
 });
@@ -50,10 +56,10 @@ test('takes a number or email out of a name', () => {
 test('staff cannot send a contact in disguise', () => {
   for (const text of [
     '98765 43210', '98 76 54 32 10 are my marks', '98765*43210', '9_8_7_6_5_4_3_2_1_0', '9, 8, 7, 6, 5, 4, 3, 2, 1, 0', 'nine eight seven six five four three two one zero',
-    'nine eight double seven 6 five four 3 two one', 'nau aath saat chhe paanch chaar teen do ek shunya', 'priya dot n at gmail dot com', 'priya at gmail.com', 'https://wa.me/message/ABC', 'priya@tamarind.example',
+    'nine eight double seven 6 five four 3 two one', 'nau aath saat chhe paanch chaar teen do ek shunya', 'priya dot n at gmail dot com', 'priya at gmail.com', 'https://wa.me/message/ABC', 'priya@tamarind.example', '1234567890', '1, 2, 3, 4, 5, 6, 7, 8, 9, 0',
   ]) assert.equal(givesContact(text), true, text);
   for (const text of [
-    'Fees are ₹72,500 now and ₹72,500 in July', 'Four instalments of 36250, 36250, 36250 and 36250', 'Come between 10 and 5, two or three days before', 'You scored 88% in 5 subjects', 'We start on 05-01-2027 at 10.30 am',
+    'Fees are ₹72,500 now and ₹72,500 in July', 'Four instalments of 36250, 36250, 36250 and 36250', 'Come between 10 and 5, two or three days before', 'You scored 88% in 5 subjects', 'We start on 05-01-2027 at 10.30 am', 'Your application number is 2635101234',
     'I am at campus. In case you are late, tell me', 'Do one thing, send the marksheet',
   ]) assert.equal(givesContact(text), false, text);
 });

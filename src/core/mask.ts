@@ -7,7 +7,9 @@ export type FoundContact = { kind: 'phone' | 'email'; value: string; start: numb
 
 const EMAIL = /[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/gi;
 const DIGIT_RUN = /(?:\+\s?)?\d(?:[\s.\-()]{0,2}\d){9,14}/g;
-const DATE = /^\d{1,2}[\s.-]\d{1,2}[\s.-]\d{4}/;
+const DATE = /^(?:\d{1,2}[\s.-]\d{1,2}[\s.-]\d{4}|\d{4}-\d\d-\d\d)/;
+/** Words that say a ten-digit number is not a phone. They never excuse a number that a mobile could have. */
+const LABEL = /\b(?:application|registration|enrol?ment|roll|reference|ref|receipt|order|transaction|txn|utr|admit card|hall ticket)\b[^.\n]{0,20}$/i;
 
 /** Hindi digits count too: ९८७६५ is the start of a phone number. Length is unchanged, so positions still match. */
 const plainDigits = (text: string) => text.replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x0966));
@@ -27,14 +29,16 @@ export function normaliseEmail(raw: string): string | null {
   return /^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(email) ? email : null;
 }
 
-/** The number in a run of digits, if someone could dial it: an Indian mobile, a landline with its 0, or a + and country code. */
-function dialled(run: string) {
+/** The number in a run of digits, if someone could dial it: an Indian mobile, a landline with or without its 0, or a + and country code. */
+function dialled(run: string, before = '') {
   if (/^\d{4}[\s-]\d{4}[\s-]\d{4}$/.test(run)) return null; // Aadhaar grouping, handled by dropIdNumbers
   const digits = run.replace(/\D/g, '');
   const mobile = /^(?:0{0,2}91|0)?([6-9]\d{9})$/.exec(digits)?.[1];
   if (mobile) return `+91${mobile}`;
   if (run.startsWith('+')) return `+${digits}`;
-  return /^0[1-9]\d{9}$/.test(digits) && !DATE.test(run) ? `+91${digits.slice(1)}` : null;
+  if (DATE.test(run)) return null;
+  if (/^0[1-9]\d{9}$/.test(digits)) return `+91${digits.slice(1)}`;
+  return digits.length === 10 && !LABEL.test(before) ? `+91${digits}` : null;
 }
 
 /** Five two-digit groups can be five marks, "92 88 91 76 85", but only when the message says so. */
@@ -48,8 +52,9 @@ export function findContacts(text: string): FoundContact[] {
   }
   for (const match of plain.matchAll(DIGIT_RUN)) {
     const end = match.index + match[0].length;
-    const value = dialled(match[0]);
-    if (value && !areMarks(match[0], plain.slice(Math.max(0, match.index - 40), end + 25))) found.push({ kind: 'phone', value, start: match.index, end });
+    const before = plain.slice(Math.max(0, match.index - 40), match.index);
+    const value = dialled(match[0], before);
+    if (value && !areMarks(match[0], before + plain.slice(match.index, end + 25))) found.push({ kind: 'phone', value, start: match.index, end });
   }
   return found.sort((a, b) => a.start - b.start);
 }

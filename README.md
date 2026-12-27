@@ -2,7 +2,7 @@
 
 An admissions CRM for counselling teams. Student data stays on one PC in the office. Calls, WhatsApp, SMS, email, web chat, video and walk-ins all land on one timeline per student.
 
-Made for TAWG Creatology's problem statement at the NOVA '26 AI Hackathon, IIM Bangalore. [Watch the video](docs/demo-video.mp4), 2 min 41 s.
+Made for TAWG Creatology's problem statement at the NOVA '26 AI Hackathon, IIM Bangalore.
 
 ![A counsellor's day: who to answer next, and one student's timeline across every channel](docs/screens/my-day.jpg)
 
@@ -39,8 +39,7 @@ Open the first address it prints. That registers your PC, and then you pick who 
 | Lead capture and allocation | Website form, web chat, walk-in desk, or any first message or call. Shared out by programme, language and room. A lead nobody contacts in 15 minutes moves on |
 | Counselling pipeline | Pipeline: seven stages, drag to move, a reason for every student lost |
 | Role-based views | Counsellors see their own students, team leads their team, managers the office, its PCs and the log |
-| Three-minute video | [docs/demo-video.mp4](docs/demo-video.mp4), with captions |
-| One-page security note | [docs/SECURITY.md](docs/SECURITY.md), also as a [PDF](docs/security-note.pdf) |
+| One-page security note | [docs/SECURITY.md](docs/SECURITY.md) |
 | Cost per seat | [docs/COST.md](docs/COST.md) and the [spreadsheet](docs/cost-per-seat.xlsx): **₹10.25 a counsellor a month at 50 seats** |
 
 ## How it works

@@ -16,7 +16,7 @@
 ## The DPDP Act, from 13 May 2027
 
 - **Notice and consent.** The first WhatsApp reply says what details are used for and how to stop. Forms need a tick. Students under 18 stay marked until a parent agrees.
-- **Stopping.** STOP works at once. The record closes to everyone but managers and is erased after a year, the minimum that Rule 8 sets for keeping data and logs.
+- **Stopping.** STOP works at once, even on a screen that is already open. The record closes to everyone but managers and is erased after a year, the minimum that Rule 8 sets for keeping data and logs.
 - **Safeguards in Rule 6.** Encryption, masking, access control, logs and encrypted nightly backups are all in place.
 - **After a breach.** The log shows which students were opened, by whom and when. The 72-hour report under Rule 7 starts from those facts.
 
@@ -31,3 +31,5 @@
 ## Check it yourself
 
 Under Manager, Security, **Start the attack** tries 14 break-ins on the running server. `npm test` runs 94 tests, and one of them searches the server's answers for real numbers. A screen that refreshes itself within a minute counts as one view in the log.
+
+**Found a way in?** Tell the owner of this repository privately, not in an issue. Say what you did, what you saw and which version you used. Try it on the demo office, never on real students.

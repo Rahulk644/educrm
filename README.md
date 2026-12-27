@@ -1,12 +1,52 @@
-# EduCRM
+<p align="center"><img src="docs/mark.svg" width="72" alt=""></p>
+<h1 align="center">EduCRM</h1>
+<p align="center"><b>An admissions CRM where nobody can read a student's phone number.</b><br>
+Student data stays on one PC in the office. Seven channels land on one timeline per student.</p>
 
-An admissions CRM for counselling teams. Student data stays on one PC in the office. Calls, WhatsApp, SMS, email, web chat, video and walk-ins all land on one timeline per student.
+<p align="center">
+<a href="https://educrm-nova.vercel.app"><img alt="Open the live demo" src="https://img.shields.io/badge/live_demo-open-2b44c7"></a>
+<a href="https://github.com/Rahulk644/educrm/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/Rahulk644/educrm/actions/workflows/test.yml/badge.svg"></a>
+<a href="docs/COST.md"><img alt="₹10.25 a seat a month at 50 seats" src="https://img.shields.io/badge/cost-%E2%82%B910.25_a_seat_at_50_seats-0d8750"></a>
+<a href="https://nodejs.org"><img alt="Node.js 22.18 or newer" src="https://img.shields.io/badge/node-22.18%2B-565962"></a>
+</p>
 
-Made for TAWG Creatology's problem statement at the NOVA '26 AI Hackathon, IIM Bangalore.
+<p align="center">
+<a href="https://educrm-nova.vercel.app"><b>Live demo</b></a> ·
+<a href="docs/ARCHITECTURE.md">Architecture</a> ·
+<a href="docs/SECURITY.md">Security note</a> ·
+<a href="docs/COST.md">Cost per seat</a> ·
+<a href="docs/SETUP.md">Set it up in an office</a> ·
+<a href="CONTRIBUTING.md">Contributing</a>
+</p>
 
 ![A counsellor's day: who to answer next, and one student's timeline across every channel](docs/screens/my-day.jpg)
 
-## Run it
+Made for TAWG Creatology's problem statement at the NOVA '26 AI Hackathon, IIM Bangalore.
+
+## Try it
+
+**[Open the live demo](https://educrm-nova.vercel.app).** It is a whole made-up office running in your browser tab. Pick a role and you are in. Nothing you type leaves the page, and reloading starts a fresh office.
+
+If you would rather sign in, press **Sign in with a test login instead**:
+
+| Role | Email | Sees |
+| --- | --- | --- |
+| Counsellor | `priya.nair@tamarind.example` | Only their own students |
+| Team lead | `arjun.mehta@tamarind.example` | One team |
+| Manager | `kavita.rao@tamarind.example` | The office, its PCs and the log |
+
+The password for all three is `tamarind-demo-2026`. The logins exist only in the made-up office.
+
+### Look around in three minutes
+
+1. **Counsellor, My day.** Open Aditi Sharma. Her nine days with us use all seven channels. Her father's number, which she typed in a chat, shows as `+91 ••••• ••210` and can still be called.
+2. **Student's phone**, top right. Write or call as Aditi and watch it arrive on her timeline.
+3. **Type a phone number into a reply.** It is not sent, and the manager is told.
+4. **New student.** A lead arrives, and its timeline says who got it and why.
+5. **Manager, Security, Start the attack.** Fourteen ways in, tried against the running server.
+6. **Open it from home.** The same server, with your PC on home broadband. Nothing loads, and the manager gets an alert.
+
+### Run it on your own PC
 
 You need [Node.js](https://nodejs.org) 22.18 or newer. There is no database to install and no account to open.
 
@@ -15,17 +55,55 @@ npm ci
 npm run demo
 ```
 
-Open the first address it prints. That registers your PC, and then you pick who to be. The office is made up: 429 students and 15 staff. Their stored numbers all start +91 00000 and their emails end in example.com, so nothing can reach a real person. The synthetic data comes from [`src/core/demo/seed.ts`](src/core/demo/seed.ts) and tells the same stories every time. Each start makes a fresh office. To carry on with the last one, use `npm run demo -- --keep`.
+Open the first address it prints and register your PC. Students' side, with a real enquiry form and web chat, is at http://localhost:4001. The office has 429 students and 15 staff, all from [`seed.ts`](src/core/demo/seed.ts). Stored numbers start +91 00000 and emails end in example.com, so nothing can reach a real person.
 
-## Look around in three minutes
+## See it
 
-1. **Counsellor, My day.** Open Aditi Sharma. Her nine days with us use all seven channels. Her father's number, which she typed in a chat, shows as `+91 ••••• ••210` and can still be called.
-2. **Student's phone**, top right. Write or call as Aditi and watch it arrive on her timeline.
-3. **Type a phone number into a reply.** It is not sent, and the manager is told.
-4. **New student.** A lead arrives, and its timeline says who got it and why.
-5. **Manager, Security, Start the attack.** Fourteen ways in, tried against the running server.
-6. **Open it from home.** The same server, on an address where it treats your PC as being on home broadband. Nothing loads, and the manager gets an alert.
-7. **http://localhost:4001** is what students see: an enquiry form and a web chat, both real.
+| | |
+| --- | --- |
+| ![The pipeline board, with seven stages](docs/screens/pipeline.jpg) **Pipeline.** Seven stages, drag to move, a reason for every student lost. | ![A student's phone beside the counsellor's screen](docs/screens/student-phone.jpg) **Student's phone.** Both sides of the conversation, live. |
+| ![The Security page with alerts, registered PCs and the break-in test](docs/screens/security.jpg) **Security.** Alerts, registered PCs, and a button that attacks the server. | ![The page shown outside the office: EduCRM only opens in the office](docs/screens/from-home.jpg) **From home.** Same laptop, same password. Nothing opens. |
+
+## How it works
+
+![Architecture: seven channels enter through one door into a PC in the office, registered PCs read through four checks, and everything leaves through one door](docs/architecture.png)
+
+Every request for a student has to pass four checks. Then it is written down, and only then shown.
+
+```mermaid
+flowchart LR
+  A([A screen asks<br>for a student]) --> B{Office<br>network?}
+  B -- yes --> C{Registered<br>PC?}
+  C -- yes --> D{Signed in<br>on it?}
+  D -- yes --> E{Their<br>student?}
+  E -- yes --> F[Write it<br>in the log]
+  F --> G([Show it,<br>numbers hidden])
+  B -- no --> X([Refused<br>and logged])
+  C -- no --> X
+  D -- no --> X
+  E -- no --> X
+  classDef good fill:#d9f5e3,stroke:#0d8750,color:#181c23
+  classDef bad fill:#fde4e2,stroke:#c92a22,color:#181c23
+  class G good
+  class X bad
+```
+
+More diagrams, and where each part lives in the code, are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## What it costs
+
+One small PC serves the whole office for **₹512 a month**, so the price of a seat depends only on how many seats share it.
+
+| Counsellors | A seat each month, in the band's smallest office | In its largest office |
+| ---: | ---: | ---: |
+| 1 to 10 | ₹512.35 | **₹51.24** |
+| 11 to 25 | ₹46.58 | **₹20.49** |
+| 26 to 50 | ₹19.71 | **₹10.25** |
+| 51 to 100 | ₹10.05 | **₹5.12** |
+| 101 to 200 | ₹5.07 | **₹2.56** |
+| 201 to 500 | ₹2.55 | **₹1.02** |
+
+Calls and messages are billed by the phone and message companies, whichever CRM you use. The workings are in [docs/COST.md](docs/COST.md) and the [spreadsheet](docs/cost-per-seat.xlsx).
 
 ## Where to find what the brief asked for
 
@@ -40,19 +118,7 @@ Open the first address it prints. That registers your PC, and then you pick who 
 | Counselling pipeline | Pipeline: seven stages, drag to move, a reason for every student lost |
 | Role-based views | Counsellors see their own students, team leads their team, managers the office, its PCs and the log |
 | One-page security note | [docs/SECURITY.md](docs/SECURITY.md) |
-| Cost per seat | [docs/COST.md](docs/COST.md) and the [spreadsheet](docs/cost-per-seat.xlsx): **₹10.25 a counsellor a month at 50 seats** |
-
-## How it works
-
-![Architecture: seven channels enter through one door into a PC in the office, registered PCs read through four checks, and everything leaves through one door](docs/architecture.png)
-
-- **Two listeners.** Port 4000 is for the office and can read students. Port 4001 faces the internet and can only take things in. No address on 4001 returns a student record.
-- **One door in**, [`receive.ts`](src/core/gateway/receive.ts). Every channel is turned into the same shape, checked, matched to a student and saved.
-- **One door out**, [`send.ts`](src/core/gateway/send.ts). The only file that can turn a stored contact back into a number. A test fails if any other file tries.
-- **Four checks on every request**, [`guard.ts`](src/core/guard.ts): the address of the connection, a signature from a key the PC's browser will not give up, a sign-in tied to that PC, and whose student it is.
-- **SQLite, inside Node.** One file, no database server, and a backup is one encrypted file.
-
-`src/core` uses nothing from Node, so the same server code also runs in the tests and in the one-page demo (`npm run build:one-file`).
+| Cost per seat | [docs/COST.md](docs/COST.md) and the [spreadsheet](docs/cost-per-seat.xlsx) |
 
 ## What is real, and what is simulated in the demo
 
@@ -65,58 +131,18 @@ Open the first address it prints. That registers your PC, and then you pick who 
 | WhatsApp | Stand-in for the Cloud API | A WhatsApp Business account | Meta's published formats, signatures included. No live account yet |
 | Calls, SMS | Stand-in for Exotel | An Exotel account | Exotel's published formats. No live account yet |
 
-The stand-ins post back the providers' own webhook formats, so the code that handles them is the code that would run live. Check each channel once on a real account before you rely on it.
-
-## Set it up in an office
-
-On the PC that will be the server:
-
-```
-npm ci
-npm run build
-npm run setup
-npm start
-```
-
-1. **`npm run setup`** asks for the institute, its programmes, the office network and the first manager. It also makes an https certificate for this PC.
-2. **Trust the certificate** on every office PC, once. On Windows, as administrator: `certutil -addstore -f Root educrm.crt`. It vouches for this one server and nothing else.
-3. **Open the address** that `npm start` prints on the manager's PC. That registers it. Add people under Team.
-4. **Everyone else** opens the same address on their own PC and reads the code to the manager, who approves it under Security.
-5. **Connect channels** by copying [`.env.example`](.env.example) to `.env`. WhatsApp and SMS templates have to be approved first. Their wording is in [`templates.ts`](src/core/gateway/templates.ts).
-6. **Give students a way in.** Put https in front of port 4001 and set `PUBLIC_URL`. With [Caddy](https://caddyserver.com) it takes three lines, and it fetches the certificate itself:
-
-   ```
-   connect.your-institute.in {
-       reverse_proxy 127.0.0.1:4001
-   }
-   ```
-
-   Only 4001. The office side refuses anything that arrives through a proxy, so a mistake here does not open it.
-7. **Add the chat to your website:** `<script src="https://connect.your-institute.in/widget.js" async></script>`
-8. **Start it with the PC.** On Linux use [`deploy/educrm.service`](deploy/educrm.service). On Windows add `npm start` to Task Scheduler, at startup.
-
-Do not run it behind Docker's default network. Docker hides each PC's address, and the office check needs it.
-
-**Backups** are made at 2 am, encrypted, and the last 14 are kept. Set `BACKUP_DIR` to a pen drive. Keep a copy of `data/master.key` somewhere else, because no backup opens without it. To put one back, stop EduCRM and run `npm run restore -- <file>`.
-
-**Locked out?** On the server, `npm run account -- name@institute.in` unlocks an account or sets a new password.
+This is the demo on your own PC. In the live demo, everything runs inside one browser tab. The stand-ins post back the providers' own webhook formats, so the code that handles them is the code that would run live. Check each channel once on a real account before you rely on it.
 
 ## Tested
 
-- `npm test` runs 94 tests: every way in, every role, every endpoint searched for real numbers, webhooks, retries, allocation, consent and erasure, backups, and the server itself on real ports.
-- `npm run load-test -- 500 60` puts 500 counsellors on one server, each working faster than a person does. With 35,009 students and 6.73 lakh timeline events, on an Apple M1 laptop that also ran the test, it answered 6,025 requests in a minute and none failed. Half took under 5 ms and 95% under 13 ms. The server used 29% of one core and 171 MB of memory. An earlier version, on two 2.3 GHz cores, gave 6,020 requests, none failed and 95% under 10 ms.
+- **94 tests** (`npm test`): every way in, every role, every endpoint searched for real numbers, webhooks, retries, allocation, consent and erasure, backups, and the server itself on real ports.
+- **500 counsellors on one server** (`npm run load-test -- 500 60`), each working faster than a person does, with 35,009 students and 6.73 lakh timeline events:
 
-## Map of the code
+| Requests in a minute | Failed | Half answered within | 95% answered within | Processor | Memory |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 6,025 | 0 | 5 ms | 13 ms | 29% of one core | 171 MB |
 
-| Folder | What is in it |
-| --- | --- |
-| `src/core` | The checks, the vault, the log, students, allocation, reports |
-| `src/core/gateway` | One file per provider, one door in, one door out |
-| `src/core/demo` | The made-up office and the stand-in providers |
-| `src/server` | What needs a real PC: ports, database file, mailbox, backups, set-up |
-| `src/web` | The office screens |
-| `src/student` | What students see: enquiry form, chat, video, website widget |
-| `tests`, `scripts` | Tests, the load test, the one-page demo |
+That was on an Apple M1 laptop that also ran the test. An earlier version, on two 2.3 GHz cores, gave 6,020 requests, none failed and 95% within 10 ms.
 
 ## Not done yet
 
@@ -125,4 +151,6 @@ Do not run it behind Docker's default network. Docker hides each PC's address, a
 - Attachments. A student's photo or PDF shows as "Sent a document", and the file stays with the provider.
 - Hindi screens. Messages in Hindi work, and Hindi numerals are hidden like any others.
 
-Everything this uses is free to use and listed in [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md).
+## Credits and ownership
+
+Under the terms of the case the code becomes TAWG Creatology's, so [LICENSE](LICENSE) is not an open-source licence. Everything EduCRM uses is free to use and listed in [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md).

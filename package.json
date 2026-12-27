@@ -2,6 +2,7 @@
   "name": "educrm",
   "version": "1.0.0",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "description": "Admissions CRM that keeps student data inside the office and puts every channel on one timeline.",
   "engines": {

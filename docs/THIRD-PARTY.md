@@ -59,8 +59,8 @@ Every licence here allows commercial use and changes. Each package keeps its own
 
 TypeScript (Apache-2.0), Vite and its parts (MIT, with Lightning CSS under MPL-2.0), and type definitions (MIT). None of these are part of what runs.
 
-## In the video and the security note
+## In the architecture diagram and the video
 
-The voice is computer-made, with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0). It ran offline, and nothing of it is in the product.
+Both are set in [Anek Latin](https://www.npmjs.com/package/@fontsource-variable/anek-latin) (OFL-1.1). The app itself uses the font already on each PC.
 
-The video's captions and the security note are set in [Anek Latin](https://www.npmjs.com/package/@fontsource-variable/anek-latin) (OFL-1.1). The app itself uses the font already on each PC.
+The video is not in this repository. Its voice and room sounds are computer-made with ElevenLabs, and its clicks and other short sounds come from [Pixabay](https://pixabay.com/service/license-summary/) (Pixabay Content License).

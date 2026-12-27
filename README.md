@@ -153,4 +153,6 @@ That was on an Apple M1 laptop that also ran the test. An earlier version, on tw
 
 ## Credits and ownership
 
-Under the terms of the case the code becomes TAWG Creatology's, so [LICENSE](LICENSE) is not an open-source licence. Everything EduCRM uses is free to use and listed in [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md).
+EduCRM is built on free packages, among them React, Hono and Tabler Icons. All of them allow commercial use. Each one is listed with its licence in [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md), and the rest of the code was written for this entry.
+
+Under the terms of the case, the code becomes TAWG Creatology's. That is why [LICENSE](LICENSE) is not an open-source licence.

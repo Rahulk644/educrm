@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { IconNote } from '@tabler/icons-react';
 import type { Channel, MaskedContact, Stage, StudentDetail, TimelineEvent } from '../../core/types.ts';
 import { CHANNELS, CHANNEL_NAME, STAGE_NAME } from '../../core/types.ts';
-import { ChannelIcon, ChannelStop, Masked, clock, cx, day, dayKey, firstName, length } from '../ui.tsx';
+import { ChannelStop, Masked, Pick, clock, cx, day, dayKey, firstName, length } from '../ui.tsx';
 
 const TOKEN = /\{\{(con_[a-z0-9]+)\}\}/;
 
@@ -49,21 +49,25 @@ function headline(e: TimelineEvent, student: string): string {
 const follows = (e: TimelineEvent, before?: TimelineEvent) =>
   before !== undefined && e.kind === 'message' && before.kind === 'message' && before.channel === e.channel && before.direction === e.direction && before.by?.id === e.by?.id && dayKey(before.at) === dayKey(e.at) && e.at - before.at < 600_000;
 
-export function Timeline({ student, onCall }: { student: StudentDetail; onCall(contactId?: string): void }) {
-  const [only, setOnly] = useState<Channel | 'note' | null>(null);
-  const { events } = student;
-
-  const counts = useMemo(() => {
-    const found = new Map<Channel, number>();
-    for (const e of events) if (e.channel) found.set(e.channel, (found.get(e.channel) ?? 0) + 1);
-    return found;
-  }, [events]);
+/** One quiet list in place of a button for every channel. */
+export function ChannelPick({ events, value, onChange }: { events: TimelineEvent[]; value: Channel | 'note' | null; onChange(to: Channel | 'note' | null): void }) {
   const notes = events.filter((e) => e.kind === 'note').length;
-  const shown = events.filter((e) => !only || (only === 'note' ? e.kind === 'note' : e.channel === only));
-  useEffect(() => setOnly(null), [student.id]);
+  const used = CHANNELS.map((c) => [c, events.filter((e) => e.channel === c).length] as const).filter(([, n]) => n > 0);
+  if (used.length + (notes ? 1 : 0) < 2) return null;
+  return (
+    <Pick label="Show one channel" className={cx('small', !value && 'bare')} on={value !== null} value={value ?? ''} onChange={(to) => onChange((to || null) as Channel | 'note' | null)}>
+      <option value="">All channels</option>
+      {used.map(([c, n]) => <option key={c} value={c}>{CHANNEL_NAME[c]}, {n}</option>)}
+      {notes > 0 && <option value="note">Notes, {notes}</option>}
+    </Pick>
+  );
+}
+
+export function Timeline({ student, only, onCall }: { student: StudentDetail; only: Channel | 'note' | null; onCall(contactId?: string): void }) {
+  const shown = student.events.filter((e) => !only || (only === 'note' ? e.kind === 'note' : e.channel === only));
 
   // Open at the newest event, and stay there when something new arrives or the reply box grows.
-  const lastId = events.at(-1)?.id;
+  const lastId = student.events.at(-1)?.id;
   const spine = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   const toEnd = () => void spine.current?.scrollTo({ top: 1e7 });
@@ -74,30 +78,18 @@ export function Timeline({ student, onCall }: { student: StudentDetail; onCall(c
     return () => watcher.disconnect();
   }, []);
 
-  const filter = (key: Channel | 'note', name: string, icon: React.ReactNode, count: number) => (
-    <button key={key} aria-pressed={only === key} aria-label={`${name}, ${count}`} title={name} onClick={() => setOnly(only === key ? null : key)}>
-      <span style={{ color: `var(--${key === 'note' ? 'ink-3' : key})` }}>{icon}</span><span className="name">{name}</span><span className="count">{count}</span>
-    </button>
-  );
   return (
-    <>
-      <div className="filters" role="group" aria-label="Show one channel">
-        <button aria-pressed={!only} onClick={() => setOnly(null)}>Everything</button>
-        {CHANNELS.filter((c) => counts.has(c)).map((c) => filter(c, CHANNEL_NAME[c], <ChannelIcon channel={c} size={14} />, counts.get(c)!))}
-        {notes > 0 && filter('note', 'Notes', <IconNote size={14} aria-hidden />, notes)}
-      </div>
-      <div
-        className="spine" tabIndex={0} role="region" aria-label="Timeline" ref={spine}
-        onScroll={(e) => { const el = e.currentTarget; atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; }}
-      >
-        <ol>
-          {shown.map((e, i) => [
-            dayKey(e.at) !== (shown[i - 1] ? dayKey(shown[i - 1]!.at) : '') && <li key={`d${e.at}`} className="day">{day(e.at)}</li>,
-            <Entry key={e.id} e={e} same={follows(e, shown[i - 1])} student={student} onCall={onCall} />,
-          ])}
-        </ol>
-      </div>
-    </>
+    <div
+      className="spine" tabIndex={0} role="region" aria-label="Timeline" ref={spine}
+      onScroll={(e) => { const el = e.currentTarget; atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; }}
+    >
+      <ol>
+        {shown.map((e, i) => [
+          dayKey(e.at) !== (shown[i - 1] ? dayKey(shown[i - 1]!.at) : '') && <li key={`d${e.at}`} className="day">{day(e.at)}</li>,
+          <Entry key={e.id} e={e} same={follows(e, shown[i - 1])} student={student} onCall={onCall} />,
+        ])}
+      </ol>
+    </div>
   );
 }
 
@@ -120,9 +112,8 @@ function Entry({ e, same, student, onCall }: { e: TimelineEvent; same: boolean; 
       {!same && (
         <div className="who">
           <b className="clip">{headline(e, student.name)}</b>
-          {e.kind === 'message' && e.channel && <span className="via">{CHANNEL_NAME[e.channel]}{e.meta.auto ? ', automatic' : ''}</span>}
+          <span className="via">{e.kind === 'message' && e.channel && <>{CHANNEL_NAME[e.channel]}{e.meta.auto ? ', automatic' : ''}, </>}{time}</span>
           {e.meta.outcome && <span className="chip">{e.meta.outcome}</span>}
-          {time}
         </div>
       )}
       {e.meta.subject && <div className="subject">{e.meta.subject}</div>}

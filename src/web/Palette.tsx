@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { IconSearch } from '@tabler/icons-react';
+import { IconSearch, IconUser } from '@tabler/icons-react';
 import type { StudentRow } from '../core/types.ts';
 import type { Page } from './App.tsx';
 import { useData } from './api.ts';
 import { go, useApp } from './app-state.ts';
-import { Avatar, Dialog, Masked, StageTag } from './ui.tsx';
+import { Dialog, Masked, StageTag } from './ui.tsx';
 
 /** Find anyone, go anywhere. Typing a full phone number finds its student without showing the number. */
 export function Palette({ pages, onClose }: { pages: Page[]; onClose(): void }) {
@@ -23,9 +23,9 @@ export function Palette({ pages, onClose }: { pages: Page[]; onClose(): void }) 
   const items = [
     ...(wanted.length > 1 ? (data?.rows ?? []) : []).map((s) => ({
       key: s.id, run: () => open(s.id),
-      view: <><Avatar name={s.name} /><span className="grow clip"><b>{s.name}</b> <span className="muted">{[s.programme, s.city].filter(Boolean).join(', ')}</span></span>{s.phone && <span className="muted roomy-only"><Masked value={s.phone} /></span>}<span className="stage-col"><StageTag stage={s.stage} /></span></>,
+      view: <><IconUser size={18} stroke={1.8} aria-hidden /><span className="grow clip"><b>{s.name}</b> <span className="muted">{[s.programme, s.city].filter(Boolean).join(', ')}</span></span>{s.phone && <span className="muted roomy-only"><Masked value={s.phone} /></span>}<span className="stage-col"><StageTag stage={s.stage} /></span></>,
     })),
-    ...pages.filter((p) => p.name.toLowerCase().includes(q.toLowerCase().trim())).map((p) => ({ key: p.route, run: () => go(p.route), view: <><span className="avatar"><p.icon size={14} aria-hidden /></span>{p.name}</> })),
+    ...pages.filter((p) => p.name.toLowerCase().includes(q.toLowerCase().trim())).map((p) => ({ key: p.route, run: () => go(p.route), view: <><p.icon size={18} stroke={1.8} aria-hidden />{p.name}</> })),
   ];
   const index = Math.min(at, items.length - 1);
   useEffect(() => void list.current?.children[index]?.scrollIntoView({ block: 'nearest' }), [index]);

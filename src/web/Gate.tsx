@@ -127,7 +127,7 @@ function SignIn({ gate, onPass }: { gate: GateState; onPass(): void }) {
       <div className="accounts">
         {gate.demoAccounts.map((account) => (
           <button key={account.id} disabled={busy} onClick={() => void enter('/api/demo/sign-in', { userId: account.id })}>
-            <Avatar name={account.name} size="big" />
+            <Avatar name={account.name} />
             <span><b>{ROLE_NAME[account.role]}</b><br /><span className="muted">{account.name}. {account.blurb}</span></span>
             <IconChevronRight size={18} aria-hidden />
           </button>

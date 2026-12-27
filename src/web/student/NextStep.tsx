@@ -29,8 +29,19 @@ function stepFor(student: StudentDetail, now: number, me: { replyMinutes: number
   return { kind: 'none', icon: IconCalendar, tone: '', lead: '', rest: student.stage === 'enrolled' || student.stage === 'lost' ? 'Nothing left to do' : 'No next step yet' };
 }
 
-/** Why this student is on screen and the one thing to do about it, always in the same place. */
-export function NextStep({ student, onChange, onMet }: { student: StudentDetail; onChange(): void; onMet(): void }) {
+/** When to come back to a student. The same few choices in the next step and in Details. */
+export function FollowUp({ at, first, onPick }: { at: number | null; first?: string; onPick(change: { followUpAt: number | null; followUpNote?: null }): void }) {
+  return (
+    <Pick label="Follow up" className="small bare" value={at === null ? '' : 'set'} onChange={(to) => onPick(to === '' ? { followUpAt: null, followUpNote: null } : { followUpAt: Number(to) })}>
+      <option value="">{at === null ? 'Set a follow-up' : 'No follow-up'}</option>
+      {at !== null && <option value="set">{first ?? when(at)}</option>}
+      {followUpTimes().map(([label, time]) => <option key={label} value={time}>{label}</option>)}
+    </Pick>
+  );
+}
+
+/** Why this student is on screen and the one thing to do about it, always in the same place. During a call the form below sets the next date, so here it is only words. */
+export function NextStep({ student, onCall, onChange, onMet }: { student: StudentDetail; onCall: boolean; onChange(): void; onMet(): void }) {
   const { me, toast } = useApp();
   const step = stepFor(student, useNow(), me);
   if (student.consent === 'withdrawn') return null;
@@ -43,11 +54,10 @@ export function NextStep({ student, onChange, onMet }: { student: StudentDetail;
       toast((error as Failure).message, { bad: true });
     }
   };
-  const times = followUpTimes();
   return (
-    <div className={cx('next', step.tone, step.kind === 'followup' && 'dated')} role="group" aria-label="Next step">
+    <div className={cx('next', step.tone, step.kind === 'followup' && !onCall && 'dated')} role="group" aria-label="Next step">
       <step.icon size={18} stroke={1.9} aria-hidden />
-      {step.kind === 'followup' ? (
+      {step.kind === 'followup' && !onCall ? (
         <>
           <b>{step.lead}</b>
           <input
@@ -60,11 +70,8 @@ export function NextStep({ student, onChange, onMet }: { student: StudentDetail;
         <span className="what clip">{step.lead && <b>{step.lead}</b>}{step.lead && step.rest && ' · '}{step.rest}</span>
       )}
       {step.kind === 'desk' && <button className="btn small" onClick={onMet}><IconCheck size={16} aria-hidden />I have met them</button>}
-      <Pick label="Follow up" className="small" icon={step.kind === 'followup' ? undefined : <IconCalendarDue size={16} stroke={1.9} aria-hidden />} value={student.followUpAt === null ? '' : 'set'} onChange={(to) => void save(to === '' ? { followUpAt: null, followUpNote: null } : { followUpAt: Number(to) })}>
-        <option value="">{student.followUpAt === null ? 'Follow up' : 'No follow-up'}</option>
-        {student.followUpAt !== null && <option value="set">{step.kind === 'followup' ? 'Change' : when(student.followUpAt)}</option>}
-        {times.map(([label, at]) => <option key={label} value={at}>{label}</option>)}
-      </Pick>
+      {/* While someone waits, the answer comes first. A later date is set after it, or any time in Details. */}
+      {!onCall && (step.kind === 'followup' || step.kind === 'none') && <FollowUp at={student.followUpAt} first={step.kind === 'followup' ? 'Change' : undefined} onPick={(to) => void save(to)} />}
     </div>
   );
 }

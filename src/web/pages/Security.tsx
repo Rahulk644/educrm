@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { IconCheck, IconDeviceDesktop, IconShieldLock, IconX } from '@tabler/icons-react';
+import { IconCheck, IconX } from '@tabler/icons-react';
 import type { BreakInResult, ChainCheck, Channel, DeviceRow, LogEntry, SecurityOverview, Stage } from '../../core/types.ts';
 import { CHANNEL_HOW, STAGE_NAME } from '../../core/types.ts';
 import type { Failure } from '../api.ts';
 import { api, useData } from '../api.ts';
 import { useApp } from '../app-state.ts';
-import { Dialog, Empty, PageHead, Skeleton, ago, clock, cx, day, plural } from '../ui.tsx';
+import { Dialog, Empty, PageHead, Skeleton, Stat, ago, clock, cx, day, plural } from '../ui.tsx';
 
 export function Security() {
   const { toast, alertsSeen } = useApp();
@@ -22,7 +22,7 @@ export function Security() {
     setChanges((n) => n + 1);
     await Promise.all([reload(), pcs.reload()]);
   };
-  if (!s) return error ? <Empty title={error.message} /> : <Skeleton />;
+  if (!s) return error ? <Empty title={error.message} /> : <Skeleton tiles />;
 
   const checkLog = async () => {
     try {
@@ -36,18 +36,15 @@ export function Security() {
   return (
     <>
       <PageHead title="Security" />
-      <div className="body pad cards">
-        <div className="stats">
-          <div className="stat"><span className="label">Views logged</span><span className="value">{s.views24h.toLocaleString('en-IN')}</span><span className="more">in 24 hours</span></div>
-          <div className="stat"><span className="label">Tries blocked</span><span className="value">{s.blocked24h}</span><span className="more">in 24 hours</span></div>
-          <div className="stat"><span className="label">Registered PCs</span><span className="value">{s.devices.active}</span><span className="more">{s.devices.pending ? <b className="late">{s.devices.pending} waiting for you</b> : 'none waiting'}</span></div>
-          <div className="stat">
-            <span className="label">Access log</span><span className={cx('value', s.chain.ok ? 'up' : 'down')}>{s.chain.ok ? 'Intact' : 'Changed'}</span>
-            <span className="more">{s.chain.ok ? `${s.chain.entries.toLocaleString('en-IN')} entries` : `at entry ${s.chain.firstBad}`}<button className="link" onClick={() => void checkLog()}>Check again</button></span>
-          </div>
+      <div className="body pad tiles">
+        <div className="tile stats">
+          <Stat label="Views logged" more="in 24 hours">{s.views24h.toLocaleString('en-IN')}</Stat>
+          <Stat label="Tries blocked" more="in 24 hours">{s.blocked24h}</Stat>
+          <Stat label="Registered PCs" more={s.devices.pending ? <b className="late">{s.devices.pending} waiting for you</b> : 'none waiting'}>{s.devices.active}</Stat>
+          <Stat label="Access log" more={<>{s.chain.ok ? `${s.chain.entries.toLocaleString('en-IN')} entries` : `at entry ${s.chain.firstBad}`}<button className="link" onClick={() => void checkLog()}>Check again</button></>}><span className={s.chain.ok ? 'up' : 'down'}>{s.chain.ok ? 'Intact' : 'Changed'}</span></Stat>
         </div>
         <BreakIn onDone={() => void changed()} />
-        <div className="cols">
+        <div className="halves">
           <Alerts alerts={s.alerts} />
           <Pcs pcs={pcs.data} onChange={changed} />
         </div>
@@ -86,14 +83,14 @@ function BreakIn({ onDone }: { onDone(): void }) {
   const held = tried.filter((r) => r.blocked).length;
   const over = shown === results.length && results.length > 0 && !busy;
   return (
-    <section className="block sheeted attack" ref={top}>
+    <section className="tile attack" ref={top}>
       <div className="row wrap">
         <div className="grow" style={{ flexBasis: 260 }}>
           <h2>Try to break in</h2>
-          {results.length === 0 ? <p className="muted">Fourteen real attacks on this running server: from home, on a personal laptop, with a stolen sign-in, by bulk copy and more.</p>
+          {results.length === 0 ? <p className="muted">Fourteen real attacks on this running server, such as a stolen sign-in or a bulk copy.</p>
             : <p role="status" className={cx(over && 'strong', over && (held === attacks.length ? 'up' : 'down'))}>{over ? (held === attacks.length ? `All ${attacks.length} attacks were stopped. The tries are in the log below.` : `${attacks.length - held} of ${attacks.length} attacks got through.`) : `${held} of ${attacks.length} stopped`}</p>}
         </div>
-        <button className={cx('btn', !results.length && 'primary')} disabled={busy} onClick={() => void run()}><IconShieldLock size={18} aria-hidden />{busy ? 'Attacking' : results.length ? 'Attack again' : 'Start the attack'}</button>
+        <button className={cx('btn', !results.length && 'primary')} disabled={busy} onClick={() => void run()}>{busy ? 'Attacking' : results.length ? 'Attack again' : 'Start the attack'}</button>
       </div>
       {results.length > 0 && (
         <>
@@ -117,14 +114,14 @@ function BreakIn({ onDone }: { onDone(): void }) {
 function Alerts({ alerts }: { alerts: SecurityOverview['alerts'] }) {
   const [all, setAll] = useState(false);
   return (
-    <section className="block sheeted">
+    <section className="tile">
       <h2>Alerts</h2>
       {alerts.length === 0 ? <p className="muted">Nothing to look at.</p> : (
         <ul className="list">
-          {alerts.slice(0, all ? undefined : 4).map((a) => <li key={a.id}><span className="grow"><b>{a.title}</b><br /><span className="tiny">{ago(a.at).replace('just', 'Just')} · {a.detail}</span></span>{!a.seen && <span className="chip late">New</span>}</li>)}
+          {alerts.slice(0, all ? undefined : 3).map((a) => <li key={a.id}><span className="grow"><b>{a.title}</b><br /><span className="tiny">{!a.seen && <><b className="late">New</b> · </>}{a.seen ? ago(a.at).replace('just', 'Just') : ago(a.at)} · {a.detail}</span></span></li>)}
         </ul>
       )}
-      {alerts.length > 4 && !all && <div><button className="btn quiet small" style={{ marginLeft: -10 }} onClick={() => setAll(true)}>Show all {alerts.length}</button></div>}
+      {alerts.length > 3 && !all && <div><button className="btn quiet small" style={{ marginLeft: -10 }} onClick={() => setAll(true)}>Show all {alerts.length}</button></div>}
     </section>
   );
 }
@@ -147,22 +144,21 @@ function Pcs({ pcs, onChange }: { pcs?: DeviceRow[]; onChange(): Promise<void> }
   const rank = (p: DeviceRow) => (p.status === 'pending' ? 0 : p.current ? 1 : 2);
   const kept = pcs?.filter((p) => p.status !== 'revoked').sort((a, b) => rank(a) - rank(b) || (b.lastSeenAt ?? 0) - (a.lastSeenAt ?? 0)) ?? [];
   return (
-    <section className="block sheeted">
+    <section className="tile">
       <h2>Registered PCs</h2>
       <ul className="list">
-        {kept.slice(0, all ? undefined : 4).map((p) => (
+        {kept.slice(0, all ? undefined : 3).map((p) => (
           <li key={p.id}>
-            <IconDeviceDesktop size={20} stroke={1.6} color="var(--ink-3)" aria-hidden />
             <span className="grow">
               <b>{p.label}</b>{p.current && <span className="muted">, this PC</span>}<br />
-              <span className="tiny">{p.status === 'pending' ? <>Shows code <b>{p.pairCode}</b>, asked {ago(p.requestedAt)}</> : p.lastSeenAt ? `${p.lastUser ?? 'Nobody'}, ${ago(p.lastSeenAt)}` : 'Not used yet'}</span>
+              <span className="tiny">{p.status === 'pending' ? <span title={`Asked ${ago(p.requestedAt)}`}>Shows code <b>{p.pairCode}</b></span> : p.lastSeenAt ? `${p.lastUser ?? 'Nobody'}, ${ago(p.lastSeenAt)}` : 'Not used yet'}</span>
             </span>
-            {p.status === 'pending' && <button className="btn primary small" onClick={() => void act(p, 'approve')}>Approve</button>}
+            {p.status === 'pending' && <button className="btn small" onClick={() => void act(p, 'approve')}>Approve</button>}
             {!p.current && <button className="btn quiet small" aria-label={`Remove ${p.label}`} onClick={() => setRemoving(p)}>Remove</button>}
           </li>
         ))}
       </ul>
-      {kept.length > 4 && !all && <div><button className="btn quiet small" style={{ marginLeft: -10 }} onClick={() => setAll(true)}>Show all {kept.length}</button></div>}
+      {kept.length > 3 && !all && <div><button className="btn quiet small" style={{ marginLeft: -10 }} onClick={() => setAll(true)}>Show all {kept.length}</button></div>}
       {removing && (
         <Dialog label="Remove PC" onClose={() => setRemoving(null)}>
           <div className="ask">
@@ -227,21 +223,21 @@ function AccessLog({ changes }: { changes: number }) {
     }
   };
   return (
-    <section className="block sheeted">
+    <section className="tile">
       <div className="row wrap">
-        <div className="grow"><h2>Who saw what</h2><p className="muted">Written down before the data is shown. No entry can be changed without the log showing it.</p></div>
+        <div className="grow" style={{ flexBasis: 260 }}><h2>Who saw what</h2><p className="muted">Written before the data is shown. Any change to an entry shows.</p></div>
         <span className="segment" role="group" aria-label="Show">{SHOW.map(([key, name]) => <button key={key} aria-pressed={filter === key} onClick={() => { setFilter(key); setOlder([]); setEnded(false); }}>{name}</button>)}</span>
       </div>
       <div className="flush">
         <table className="table">
-          <thead><tr><th scope="col">When</th><th scope="col">What happened</th><th scope="col">Student</th><th scope="col">PC</th><th scope="col" className="opt-2">Address</th><th scope="col" className="num opt">Entry</th></tr></thead>
+          <thead><tr><th scope="col">When</th><th scope="col">What happened</th><th scope="col" className="opt-3">Student</th><th scope="col" className="opt-3">PC</th><th scope="col" className="opt-2">Address</th><th scope="col" className="num opt">Entry</th></tr></thead>
           <tbody>
             {rows.map((e) => (
               <tr key={e.seq}>
                 <td>{day(e.at) === 'Today' ? '' : `${day(e.at)}, `}{clock(e.at)}</td>
-                <td style={{ whiteSpace: 'normal', minWidth: 220 }}><span className="row" style={{ gap: 6 }}>{!e.ok && <span className="chip late">Blocked</span>}{(e.detail['check'] === true || e.device?.startsWith('Security check')) && <span className="chip">Test</span>}<span>{(e.who ?? e.student) && <b>{e.who ?? 'EduCRM'} </b>}{happened(e)}</span></span></td>
-                <td>{e.student && <button className="open" onClick={() => open(e.student!.id)}>{e.student.name}</button>}</td>
-                <td>{e.device ?? e.ip}</td><td className="opt-2">{e.ip}</td><td className="num opt">{e.seq.toLocaleString('en-IN')}</td>
+                <td style={{ whiteSpace: 'normal', minWidth: 220 }}><span className="row"><span>{(e.who ?? e.student) && <b>{e.who ?? 'EduCRM'} </b>}{happened(e)}</span>{!e.ok && <span className="chip late">Blocked</span>}{e.detail['check'] === true && !e.device?.startsWith('Security check') && <span className="chip">Test</span>}</span><span className="tiny folded">{e.student && <><button className="open" onClick={() => open(e.student!.id)}>{e.student.name}</button>, </>}{e.device ?? e.ip}</span></td>
+                <td className="opt-3">{e.student && <button className="open" onClick={() => open(e.student!.id)}>{e.student.name}</button>}</td>
+                <td className="opt-3">{e.device ?? e.ip}</td><td className="opt-2">{e.ip}</td><td className="num opt">{e.seq.toLocaleString('en-IN')}</td>
               </tr>
             ))}
           </tbody>

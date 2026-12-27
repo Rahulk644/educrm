@@ -37,16 +37,10 @@ export function ChannelStop({ channel, title }: { channel: Channel; title?: stri
 
 export const firstName = (name: string) => name.split(' ')[0] ?? name;
 
-/** Initials, with the channel they used last on the corner when that helps. */
-export function Avatar({ name, size, channel }: { name: string; size?: 'mid' | 'big'; channel?: Channel | null }) {
+/** Initials, where a name needs a face: the sign-in list and the search box. */
+export function Avatar({ name }: { name: string }) {
   const letters = name.split(' ').map((part) => part[0]).slice(0, 2).join('');
-  const Icon = channel ? CHANNEL_ICON[channel] : null;
-  return (
-    <span className={cx('avatar', size)} aria-hidden>
-      {letters}
-      {Icon && <span className="on" style={inChannel(channel!)}><Icon size={10} stroke={2.6} /></span>}
-    </span>
-  );
+  return <span className="avatar" aria-hidden>{letters}</span>;
 }
 
 /** Fills up as the student moves along: empty when new, full when enrolled. */
@@ -86,6 +80,11 @@ export function PageHead({ title, note, children }: { title: string; note?: Reac
   );
 }
 
+/** One number in a strip of four: what it is, how much, and one short line about it. */
+export function Stat({ label, more, late, children }: { label: string; more?: ReactNode; late?: boolean; children: ReactNode }) {
+  return <div className="stat"><span className="label">{label}</span><span className={cx('value', late && 'late')}>{children}</span>{more && <span className="more">{more}</span>}</div>;
+}
+
 /** A browser's own select in the shape of a button. `on` marks a filter that is narrowing the list. */
 export function Pick({ label, value, onChange, children, icon, className, on }: { label: string; value: string; onChange(value: string): void; children: ReactNode; icon?: ReactNode; className?: string; on?: boolean }) {
   return (
@@ -97,7 +96,9 @@ export function Pick({ label, value, onChange, children, icon, className, on }: 
   );
 }
 
-export function Skeleton({ rows = 6 }: { rows?: number }) {
+/** What stands in while a page loads. `tiles` has the shape of the pages of numbers, so nothing jumps when they arrive. */
+export function Skeleton({ rows = 6, tiles }: { rows?: number; tiles?: boolean }) {
+  if (tiles) return <div className="pad tiles tiles-loading" aria-hidden><i className="tile" /><i className="tile" /><i className="tile" /></div>;
   return <div className="skeleton" aria-hidden>{Array.from({ length: rows }, (_, i) => <i key={i} />)}</div>;
 }
 

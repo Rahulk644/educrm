@@ -151,13 +151,13 @@ export function costNow(core: Core): CostNow {
   const sms = count(`SUM(channel = 'sms' AND direction = 'out') AS n`);
   const seconds = count(`SUM(CASE WHEN channel = 'call' THEN json_extract(meta, '$.seconds') END) AS n`);
   const seats = core.db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM users WHERE role = 'counsellor' AND left_at IS NULL`)!.n;
-  const paid = Math.max(0, replies - rates.whatsappFreeReplies);
+  const free = Math.min(replies, rates.whatsappFreeReplies);
+  const say = (n: number) => n.toLocaleString('en-IN');
+  // Email, web chat, video and walk-ins cost nothing per use, so they are not on the bill.
   const lines = [
-    { label: 'WhatsApp replies', units: `${replies.toLocaleString('en-IN')} sent, first ${rates.whatsappFreeReplies.toLocaleString('en-IN')} free`, amount: paid * rates.whatsappReply },
-    { label: 'WhatsApp templates', units: `${templates.toLocaleString('en-IN')} sent`, amount: templates * rates.whatsappTemplate },
-    { label: 'SMS', units: `${sms.toLocaleString('en-IN')} sent`, amount: sms * rates.sms },
-    { label: 'Calls', units: `${Math.round(seconds / 60).toLocaleString('en-IN')} minutes`, amount: (seconds / 60) * rates.callMinute },
-    { label: 'Email, web chat, video, walk-ins', units: 'no charge per use', amount: 0 },
+    { label: 'Calls', units: `${say(Math.round(seconds / 60))} minutes`, amount: (seconds / 60) * rates.callMinute },
+    { label: 'SMS', units: `${say(sms)} sent`, amount: sms * rates.sms },
+    { label: 'WhatsApp', units: `${say(replies + templates)} sent, ${say(free)} free`, amount: (replies - free) * rates.whatsappReply + templates * rates.whatsappTemplate },
   ];
   const usage = lines.reduce((sum, line) => sum + line.amount, 0);
   return { seats, platform: rates.platformMonthly, usage, perSeat: seats ? (rates.platformMonthly + usage) / seats : 0, lines };

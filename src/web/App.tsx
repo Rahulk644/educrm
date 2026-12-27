@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Icon } from '@tabler/icons-react';
-import { IconAdjustments, IconCalendarCheck, IconChartBar, IconDeviceMobile, IconDoorEnter, IconDots, IconHome, IconLayoutKanban, IconLogout, IconSearch, IconShieldLock, IconUserPlus, IconUsers, IconUsersGroup, IconX } from '@tabler/icons-react';
+import { IconAdjustments, IconCalendarCheck, IconChartBar, IconDoorEnter, IconDots, IconLayoutKanban, IconLogout, IconSearch, IconShieldLock, IconUsers, IconUsersGroup, IconX } from '@tabler/icons-react';
 import type { Channel, Gate as GateState, Me, QueueItem } from '../core/types.ts';
 import { CHANNEL_HOW, ROLE_NAME } from '../core/types.ts';
 import type { Failure } from './api.ts';
@@ -123,13 +123,19 @@ function Office({ me, gate, recheck }: { me: Me; gate: GateState; recheck(): Pro
       const words = twin?.about && !options.about ? twin.message : message;
       return [...all.filter((t) => t !== twin).slice(-2), { ...twin, ...options, id, message: words }];
     });
-    setTimeout(() => setToasts((all) => all.filter((t) => t.id !== id)), options.bad ? 8000 : 6000);
   }, []);
   const alertsSeen = useCallback(() => {
     setAlerts(0);
     void api('POST', '/api/alerts/seen', {}).catch(() => undefined);
   }, []);
-  const dismiss = (id: number) => setToasts((all) => all.filter((t) => t.id !== id));
+  const dismiss = useCallback((id: number) => setToasts((all) => all.filter((t) => t.id !== id)), []);
+  // One at a time, the newest in front. Each gets its full time once it is on top, so none goes by unseen.
+  const notice = toasts.at(-1);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => dismiss(notice.id), notice.bad ? 8000 : 6000);
+    return () => clearTimeout(timer);
+  }, [notice, dismiss]);
 
   const app = useMemo((): AppState => ({
     me,
@@ -230,14 +236,14 @@ function Office({ me, gate, recheck }: { me: Me; gate: GateState; recheck(): Pro
         {video && <VideoWindow key={video.room} {...video} onClose={() => setVideo(null)} />}
         {withPhone && <Phone studentId={focus} onClose={() => setPhone(false)} />}
         <div className="toasts" role="status">
-          {toasts.map((t) => (
-            <div key={t.id} className={cx('toast', t.bad && 'bad')}>
-              {t.channel && <ChannelIcon channel={t.channel} size={18} />}
-              <span className="grow">{t.message}</span>
-              {t.studentId && <button className="btn" onClick={() => { dismiss(t.id); setOpenId(t.studentId!); }}>Open</button>}
-              <button className="icon-btn" aria-label="Dismiss" onClick={() => dismiss(t.id)}><IconX size={14} /></button>
+          {notice && (
+            <div key={notice.id} className={cx('toast', notice.bad && 'bad', toasts.length > 1 && 'more')}>
+              {notice.channel && <ChannelIcon channel={notice.channel} size={18} />}
+              <span className="grow">{notice.message}</span>
+              {notice.studentId && <button className="btn" onClick={() => { dismiss(notice.id); setOpenId(notice.studentId!); }}>Open</button>}
+              <button className="icon-btn" aria-label="Dismiss" onClick={() => dismiss(notice.id)}><IconX size={14} /></button>
             </div>
-          ))}
+          )}
         </div>
       </div>
     </AppContext>
@@ -267,7 +273,7 @@ function Sheet({ onClose, children }: { onClose(): void; children: React.ReactNo
 function Watermark({ me }: { me: Me }) {
   const now = useNow();
   const text = `${me.name}, ${me.device.label}, ${clock(now)}`.replace(/[<&]/g, '');
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='360' height='190'><text x='10' y='120' transform='rotate(-20 180 95)' font-family='sans-serif' font-size='15'>${text}</text></svg>`;
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='560' height='300'><text x='150' y='160' transform='rotate(-20 280 150)' font-family='sans-serif' font-size='15'>${text}</text></svg>`;
   return <div className="watermark" aria-hidden style={{ maskImage: `url("data:image/svg+xml,${encodeURIComponent(svg)}")` }} />;
 }
 
@@ -283,7 +289,7 @@ function DemoBar({ me, gate, phone, setPhone, recheck, toast, focus }: { me: Me;
   const newcomer = async () => {
     const response = await transport().office('/sim/newcomer', { method: 'POST', body: '{}' });
     const got = (await response.json()) as { studentId: string; owner: string | null; name: string; channel: Channel } | null;
-    if (got) toast(`${got.name} got in touch ${CHANNEL_HOW[got.channel]}. Given to ${got.owner ?? 'the next free counsellor'}.`, { about: got.studentId, channel: got.channel });
+    if (got) toast(`${got.name} got in touch. Given to ${got.owner ?? 'the next free counsellor'}.`, { about: got.studentId, channel: got.channel });
   };
   return (
     <div className="demo-bar" role="toolbar" aria-label="Demo controls">
@@ -291,10 +297,10 @@ function DemoBar({ me, gate, phone, setPhone, recheck, toast, focus }: { me: Me;
       <span className="segment">{gate.demoAccounts.map((a) => <button key={a.id} aria-pressed={a.id === me.id} title={a.name} onClick={() => a.id !== me.id && void as(a.id)}>{ROLE_NAME[a.role]}</button>)}</span>
       <span className="gap" />
       <span className="row">
-        <button className="btn" aria-pressed={phone} onClick={() => (focus || phone ? setPhone(!phone) : toast('Open a student first, then pick up their phone'))}><IconDeviceMobile size={16} aria-hidden />Student's phone</button>
-        <button className="btn" onClick={() => void newcomer()}><IconUserPlus size={16} aria-hidden />New student</button>
-        {preview ? <button className="btn" onClick={() => { preview.setHome(true); void recheck(); }}><IconHome size={16} aria-hidden />Open it from home</button>
-          : gate.homeUrl && <a className="btn" href={gate.homeUrl} target="_blank" rel="noreferrer"><IconHome size={16} aria-hidden />Open it from home</a>}
+        <button className="btn quiet" aria-pressed={phone} onClick={() => (focus || phone ? setPhone(!phone) : toast('Open a student first, then pick up their phone'))}>Student's phone</button>
+        <button className="btn quiet" onClick={() => void newcomer()}>New student</button>
+        {preview ? <button className="btn quiet" onClick={() => { preview.setHome(true); void recheck(); }}>Open it from home</button>
+          : gate.homeUrl && <a className="btn quiet" href={gate.homeUrl} target="_blank" rel="noreferrer">Open it from home</a>}
       </span>
     </div>
   );

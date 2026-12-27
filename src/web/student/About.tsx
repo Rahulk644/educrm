@@ -5,6 +5,7 @@ import type { Failure } from '../api.ts';
 import { api, useData } from '../api.ts';
 import { useApp } from '../app-state.ts';
 import { Dialog, Masked, Pick, ago, date, firstName } from '../ui.tsx';
+import { FollowUp } from './NextStep.tsx';
 
 type Options = { programmes: string[]; sources: string[]; languages: string[]; counsellors: { id: string; name: string }[] };
 
@@ -45,7 +46,7 @@ export function About({ student, onCall, onChange }: { student: StudentDetail; o
       <section>
         <h3>Contact</h3>
         <div className="contacts">{student.contacts.map((c) => <Contact key={c.id} contact={c} blocked={student.consent === 'withdrawn'} onCall={() => onCall(c.id)} />)}</div>
-        <p className="tiny">Nobody sees the full number. Calls and messages go through the office line.</p>
+        <p className="tiny">Nobody sees the full number.</p>
       </section>
 
       <section>
@@ -60,6 +61,7 @@ export function About({ student, onCall, onChange }: { student: StudentDetail; o
               onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} onBlur={(e) => e.target.value !== (student.city ?? '') && void save({ city: e.target.value })}
             />
           </dd>
+          {student.consent !== 'withdrawn' && <><dt>Follow up</dt><dd><FollowUp at={student.followUpAt} onPick={(change) => void save(change)} /></dd></>}
           <dt>Came from</dt><dd>{student.source}, {date(student.createdAt)}</dd>
           <dt>Counsellor</dt>
           <dd>

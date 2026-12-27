@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { IconNote, IconTemplate } from '@tabler/icons-react';
 import type { Channel, StudentDetail, Template, Topic } from '../../core/types.ts';
 import { CHANNEL_NAME } from '../../core/types.ts';
 import type { Failure } from '../api.ts';
 import { api, useData } from '../api.ts';
 import { useApp } from '../app-state.ts';
-import { ChannelIcon, Menu, firstName, whenIn } from '../ui.tsx';
+import { Menu, firstName, whenIn } from '../ui.tsx';
 
 type Tab = 'whatsapp' | 'sms' | 'email' | 'webchat' | 'note';
 /** Unsent text survives moving between students. */
@@ -43,9 +42,8 @@ export function Composer({ student, onSent }: { student: StudentDetail; onSent()
   const templateOnly = tab === 'sms' || (tab === 'whatsapp' && !student.whatsappUntil);
   const topic: Topic | undefined = lastIn && student.waitingSince ? lastIn.meta.topic : undefined;
   const choices = templates.filter((t) => channel && (templateOnly ? t.approvedFor : t.channels).includes(channel) && t.id !== 'welcome_notice');
-  // What they asked about decides which ready message is offered first. The rest wait in the menu.
-  const fits = topic && choices.find((t) => t.topic === topic);
-  const offered = fits ? [fits] : templateOnly ? choices.slice(0, 2) : [];
+  // What they asked about decides which ready message is offered beside the menu.
+  const offered = topic && choices.find((t) => t.topic === topic);
   const fill = (template: Template) =>
     template.body.replace(/\{\{(\w+)\}\}/g, (_, name: string) => ({ name: first, programme: student.programme ?? 'your programme', counsellor: firstName(student.owner?.name ?? me.name), institute: me.institute })[name] ?? '');
   const lastSubject = student.events.findLast((e) => e.channel === 'email' && e.direction === 'in' && e.meta.subject)?.meta.subject;
@@ -91,53 +89,45 @@ export function Composer({ student, onSent }: { student: StudentDetail; onSent()
 
   const tabs: Tab[] = ['whatsapp', 'sms', 'email', ...(student.webchatOnline ? (['webchat'] as const) : []), 'note'];
   const until = student.whatsappUntil;
-  const hint =
-    tab === 'whatsapp' && until ? <><span className="roomy">Free to reply until</span><span className="tight">Free until</span> {whenIn(until).replace('today, ', '')}</>
-    : tab === 'webchat' ? 'On the website now'
-    : tab === 'note' ? 'Only your team sees notes'
-    : templateOnly ? 'Approved messages only' : '';
+  // What the channel allows is said where the words go, not in a label of its own.
   const placeholder =
-    tab === 'sms' ? 'Indian SMS rules allow approved messages only. Pick one below.'
-    : templateOnly ? `${first} has not written on WhatsApp in the last 24 hours, so only approved messages can go. Pick one below.`
-    : tab === 'webchat' ? `Write to ${first}. Keep personal matters for a call.`
-    : tab === 'note' ? 'What should the team know?' : `Write to ${first}`;
+    tab === 'sms' ? 'SMS takes templates only'
+    : templateOnly ? `Templates only, until ${first} writes on WhatsApp`
+    : tab === 'webchat' ? `Write to ${first}, on the website now. Keep personal matters for a call.`
+    : tab === 'note' ? 'Only your team sees notes'
+    : tab === 'whatsapp' && until ? `Write to ${first}. Free until ${whenIn(until).replace('today, ', '')}` : `Write to ${first}`;
 
   return (
     <div className="reply">
       <div className="box">
         <div className="top">
           <div className="tabs" role="tablist" aria-label="Reply on">
-            {tabs.map((t) => (
-              <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
-                {t === 'note' ? <IconNote size={16} stroke={1.9} aria-hidden /> : <ChannelIcon channel={t} />}{t === 'note' ? 'Note' : CHANNEL_NAME[t]}
-              </button>
-            ))}
+            {tabs.map((t) => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t === 'note' ? 'Note' : CHANNEL_NAME[t]}</button>)}
           </div>
-          <span className="tiny clip">{hint}</span>
+          {offered && <button className="btn quiet small offer" aria-pressed={templateOnly ? offered.id === templateId : undefined} title={fill(offered)} onClick={() => choose(offered)}>{offered.name}</button>}
+          {choices.length > 0 && <Menu label="Templates" items={choices.map((t) => ({ key: t.id, run: () => choose(t), view: <><b>{t.name}</b><span className="tiny clip">{fill(t)}</span></> }))} />}
         </div>
         {tab === 'email' && <input className="subject" aria-label="Subject" placeholder={usualSubject} autoComplete="off" value={subject} onChange={(e) => setSubject(e.target.value)} />}
-        <textarea
-          ref={area}
-          rows={templateOnly ? 2 : 1}
-          aria-label={tab === 'note' ? 'Note' : `Message on ${CHANNEL_NAME[tab as Channel]}`}
-          aria-invalid={problem ? true : undefined}
-          placeholder={placeholder}
-          value={templateOnly ? (chosen ? fill(chosen) : '') : text}
-          readOnly={templateOnly}
-          onChange={(e) => change(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              void send();
-            }
-          }}
-        />
-        <div className="foot">
-          {choices.length > 0 && <Menu label={<><IconTemplate size={16} stroke={1.9} aria-hidden />Templates</>} items={choices.map((t) => ({ key: t.id, run: () => choose(t), view: <><b>{t.name}</b><span className="tiny clip">{fill(t)}</span></> }))} />}
-          {!problem && offered.map((t) => <button key={t.id} className="btn small clip" aria-pressed={templateOnly ? t.id === templateId : undefined} title={fill(t)} onClick={() => choose(t)}>{t.name}</button>)}
-          <span className="grow problem" role="alert">{problem}</span>
+        <div className="words">
+          <textarea
+            ref={area}
+            rows={1}
+            aria-label={tab === 'note' ? 'Note' : `Message on ${CHANNEL_NAME[tab as Channel]}`}
+            aria-invalid={problem ? true : undefined}
+            placeholder={placeholder}
+            value={templateOnly ? (chosen ? fill(chosen) : '') : text}
+            readOnly={templateOnly}
+            onChange={(e) => change(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void send();
+              }
+            }}
+          />
           <button className="btn primary small" disabled={!ready || busy} onClick={() => void send()}>{tab === 'note' ? 'Save note' : busy ? 'Sending' : 'Send'}</button>
         </div>
+        <p className="problem" role="alert">{problem}</p>
       </div>
     </div>
   );

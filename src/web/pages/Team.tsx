@@ -1,11 +1,10 @@
-import { useState } from 'react';
-import { IconUserPlus } from '@tabler/icons-react';
+import { Fragment, useState } from 'react';
 import type { QueueItem, Role, TeamMember } from '../../core/types.ts';
 import { ROLE_NAME } from '../../core/types.ts';
 import type { Failure } from '../api.ts';
 import { api, useData } from '../api.ts';
 import { useApp } from '../app-state.ts';
-import { Avatar, Dialog, Empty, PageHead, Pick, Skeleton, cx, firstName, plural, useNow } from '../ui.tsx';
+import { Dialog, Empty, PageHead, Pick, Skeleton, Stat, cx, firstName, plural, useNow } from '../ui.tsx';
 import { reasonOf } from './MyDay.tsx';
 
 export function Team() {
@@ -13,7 +12,7 @@ export function Team() {
   const { data: people, error, reload } = useData<TeamMember[]>('/api/team', (s) => s.type === 'student' || s.type === 'queue' || s.type === 'alert');
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<TeamMember | null>(null);
-  if (!people) return error ? <Empty title={error.message} /> : <Skeleton />;
+  if (!people) return error ? <Empty title={error.message} /> : <Skeleton tiles />;
 
   const change = async (id: string, body: object, done: string) => {
     try {
@@ -30,63 +29,67 @@ export function Team() {
   const seniors = people.filter((p) => p.role !== 'counsellor');
   const manager = me.role === 'manager';
   const unlock = (p: TeamMember) => <button className="btn danger small" title={p.locked ?? ''} onClick={() => void change(p.id, { unlock: true }, `${p.name} can sign in again`)}>Locked. Unlock</button>;
-  const edit = (p: TeamMember) => <button className="btn quiet small" aria-label={`Edit ${p.name}`} onClick={() => setEditing(p)}>Edit</button>;
-  const stat = (label: string, n: number) => <div className="stat"><span className="label">{label}</span><span className={cx('value', n > 0 && 'late')}>{n}</span></div>;
+  const named = (p: TeamMember) => <button className="open" onClick={() => setEditing(p)}>{p.name}<span className="sr">, edit</span></button>;
 
   return (
     <>
       <PageHead title={manager ? 'Team' : 'My team'} note={plural(counsellors.length, 'counsellor')}>
-        {manager && <button className="btn" onClick={() => setAdding(true)}><IconUserPlus size={16} aria-hidden />Add someone</button>}
+        {manager && <button className="btn" onClick={() => setAdding(true)}>Add someone</button>}
       </PageHead>
-      <div className="body pad cards">
-        <div className="stats">
-          {stat('Replies past time', total('waiting'))}
-          {stat('New leads not called', total('firstOverdue'))}
-          {stat('Follow-ups past time', total('followUpsOverdue'))}
-          <div className="stat"><span className="label">Taking new leads</span><span className="value">{counsellors.filter((p) => p.available && !p.locked).length} <small>of {counsellors.length}</small></span></div>
+      <div className="body pad tiles">
+        <div className="tile stats">
+          {([['Late replies', 'waiting'], ['Late first calls', 'firstOverdue'], ['Late follow-ups', 'followUpsOverdue']] as const).map(([label, key]) => <Stat key={key} label={label} late={total(key) > 0}>{total(key)}</Stat>)}
+          <Stat label="Taking new leads">{counsellors.filter((p) => p.available && !p.locked).length} <small>of {counsellors.length}</small></Stat>
         </div>
         <LateNow counsellors={counsellors} />
-        {teams.map((name) => (
-          <section key={name} className="block">
-            <h2>{name}</h2>
-            <div className="flush bare">
+        <section className="tile">
+          <h2>Counsellors</h2>
+          <div className="flush">
+            {/* One table for every team, so the same column is in the same place all the way down. */}
+            <table className="table">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th><th scope="col" className="opt-2">Handles</th><th scope="col">Students</th><th scope="col" className="num">Late</th>
+                  <th scope="col" className="num opt">Reached today</th><th scope="col" className="num opt">First call after</th><th scope="col" className="num opt">Enrolled, 30 days</th><th scope="col" className="num">New leads</th>
+                </tr>
+              </thead>
+              <tbody>
+                {teams.map((name) => (
+                  <Fragment key={name}>
+                    {teams.length > 1 && <tr className="group"><th scope="colgroup" colSpan={8}>{name}</th></tr>}
+                    {counsellors.filter((p) => p.teamName === name).map((p) => {
+                      const late = p.waiting + p.firstOverdue + p.followUpsOverdue;
+                      return (
+                        <tr key={p.id}>
+                          <td title={`Speaks ${p.languages.join(', ')}`}>{manager ? named(p) : <b>{p.name}</b>}</td>
+                          <td className="opt-2"><span className="clip" style={{ display: 'block', maxWidth: 180 }} title={p.programmes.join(', ')}>{p.programmes.join(', ')}</span></td>
+                          <td title={`${p.open} of ${p.capacity}, ${p.capacity - p.open} places free`}><span className="row"><span className="load"><i style={{ width: `${Math.min(100, (100 * p.open) / p.capacity)}%` }} /></span>{p.open}</span></td>
+                          <td className={cx('num', late > 0 && 'late strong')} title={lateSplit(p)}>{late}</td>
+                          <td className="num opt">{p.contactsToday}</td>
+                          <td className="num opt">{p.firstReplyMinutes !== null && `${Math.round(p.firstReplyMinutes)} min`}</td>
+                          <td className="num opt">{p.enrolled30}</td>
+                          <td className="num">
+                            {p.locked ? unlock(p)
+                              : <input type="checkbox" role="switch" checked={p.available} aria-label={`${p.name} takes new leads`} title={p.available ? 'Gets new leads' : 'Gets no new leads'} onChange={(e) => void change(p.id, { available: e.target.checked }, e.target.checked ? `${p.name} gets new leads` : `${p.name} gets no new leads`)} />}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+        {manager && (
+          <section className="tile">
+            <h2>Leads and managers</h2>
+            <div className="flush">
               <table className="table">
-                <thead>
-                  <tr>
-                    <th scope="col">Counsellor</th><th scope="col" className="opt-2">Handles</th><th scope="col">Students</th><th scope="col">Late</th>
-                    <th scope="col" className="num opt">Reached today</th><th scope="col" className="num opt">First reply</th><th scope="col" className="num opt">Enrolled, 30 days</th><th scope="col">New leads</th>{manager && <th scope="col"><span className="sr">Edit</span></th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {counsellors.filter((p) => p.teamName === name).map((p) => (
-                    <tr key={p.id}>
-                      <td><span className="row"><Avatar name={p.name} /><b title={`Speaks ${p.languages.join(', ')}`}>{p.name}</b></span></td>
-                      <td className="opt-2"><span className="clip" style={{ display: 'block', maxWidth: 180 }} title={p.programmes.join(', ')}>{p.programmes.join(', ')}</span></td>
-                      <td title={`${p.capacity - p.open} places free`}><span className="row"><span className="load"><i style={{ width: `${Math.min(100, (100 * p.open) / p.capacity)}%` }} /></span>{p.open}<span className="tiny">of {p.capacity}</span></span></td>
-                      <td><LateSplit person={p} /></td>
-                      <td className="num opt">{p.contactsToday}</td>
-                      <td className="num opt">{p.firstReplyMinutes === null ? '' : `${Math.round(p.firstReplyMinutes)} min`}</td>
-                      <td className="num opt">{p.enrolled30}</td>
-                      <td>
-                        {p.locked ? unlock(p)
-                          : <label className="row"><input type="checkbox" role="switch" checked={p.available} aria-label={`${p.name} takes new leads`} onChange={(e) => void change(p.id, { available: e.target.checked }, e.target.checked ? `${p.name} gets new leads` : `${p.name} gets no new leads`)} />{p.available ? 'On' : 'Off'}</label>}
-                      </td>
-                      {manager && <td className="num">{edit(p)}</td>}
-                    </tr>
-                  ))}
-                </tbody>
+                <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Team</th></tr></thead>
+                <tbody>{seniors.map((p) => <tr key={p.id}><td>{p.id === me.id ? <><b>{p.name}</b>, you</> : named(p)}</td><td>{ROLE_NAME[p.role]}</td><td>{p.locked ? unlock(p) : p.teamName ?? 'All'}</td></tr>)}</tbody>
               </table>
             </div>
-          </section>
-        ))}
-        {manager && (
-          <section className="block">
-            <h2>Leads and managers</h2>
-            <ul className="list" style={{ maxWidth: 560 }}>
-              {seniors.map((p) => (
-                <li key={p.id}><Avatar name={p.name} size="mid" /><span className="grow"><b>{p.name}</b><br /><span className="tiny">{ROLE_NAME[p.role]}{p.teamName ? `, ${p.teamName}` : ''}</span></span>{p.id === me.id ? <span className="tiny">You</span> : <span className="row">{p.locked && unlock(p)}{edit(p)}</span>}</li>
-              ))}
-            </ul>
           </section>
         )}
       </div>
@@ -96,10 +99,9 @@ export function Team() {
   );
 }
 
-function LateSplit({ person: p }: { person: TeamMember }) {
-  const parts = [p.waiting && plural(p.waiting, 'reply', 'replies'), p.firstOverdue && plural(p.firstOverdue, 'first call'), p.followUpsOverdue && plural(p.followUpsOverdue, 'follow-up')].filter(Boolean);
-  return parts.length ? <span className="late strong">{parts.join(', ')}</span> : <span className="tiny">None</span>;
-}
+/** What a late count is made of, for whoever points at it. */
+const lateSplit = (p: TeamMember) =>
+  [p.waiting && plural(p.waiting, 'reply', 'replies'), p.firstOverdue && plural(p.firstOverdue, 'first call'), p.followUpsOverdue && plural(p.followUpsOverdue, 'follow-up')].filter(Boolean).join(', ') || 'Nothing late';
 
 /** The students who have waited longest, with one control to hand each to someone who is free. */
 function LateNow({ counsellors }: { counsellors: TeamMember[] }) {
@@ -121,20 +123,20 @@ function LateNow({ counsellors }: { counsellors: TeamMember[] }) {
   };
   const free = counsellors.filter((c) => c.available && !c.locked && c.open < c.capacity).sort((a, b) => a.open / a.capacity - b.open / b.capacity);
   return (
-    <section className="block">
+    <section className="tile">
       <h2>Late right now</h2>
-      <div className="flush bare">
+      <div className="flush">
         <table className="table">
           <thead><tr><th scope="col">Student</th><th scope="col">Why</th><th scope="col" className="opt">Programme</th><th scope="col" className="opt-3">With</th><th scope="col"><span className="sr">Give to someone else</span></th></tr></thead>
           <tbody>
             {late.slice(0, all ? undefined : 5).map((item) => (
               <tr key={item.student.id}>
-                <td><span className="row"><Avatar name={item.student.name} /><button className="open" onClick={() => open(item.student.id)}>{item.student.name}</button></span></td>
+                <td><button className="open" onClick={() => open(item.student.id)}>{item.student.name}</button></td>
                 <td>{reasonOf(item, now).text}<span className="tiny folded">{item.student.owner ? `with ${item.student.owner.name}` : 'with nobody yet'}</span></td>
                 <td className="opt">{item.student.programme}</td>
                 <td className="opt-3">{item.student.owner?.name ?? 'Nobody yet'}</td>
                 <td className="num">
-                  <Pick label={`Give ${item.student.name} to`} className="small" value="" onChange={(userId) => void give(item, userId)}>
+                  <Pick label={`Give ${item.student.name} to`} className="small bare" value="" onChange={(userId) => void give(item, userId)}>
                     <option value="">Give to</option>
                     {free.filter((c) => c.id !== item.student.owner?.id).map((c) => <option key={c.id} value={c.id}>{c.name}, {c.capacity - c.open} places free</option>)}
                   </Pick>

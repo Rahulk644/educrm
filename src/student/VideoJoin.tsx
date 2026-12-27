@@ -64,7 +64,7 @@ export function VideoJoin({ token, onLeave }: { token: string; onLeave?: () => v
   if (state === 'ready' || state === 'joining') {
     return (
       <div className="chat-start" style={{ justifyItems: 'center', textAlign: 'center' }}>
-        <span className="avatar big"><IconUser size={20} aria-hidden /></span>
+        <span className="avatar"><IconUser size={20} aria-hidden /></span>
         <h1>{host ? `${host.host} from ${host.institute} is waiting` : 'Checking your link'}</h1>
         <button className="btn primary big" disabled={!host || state === 'joining'} onClick={() => void join()}>Join video call</button>
       </div>

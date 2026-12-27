@@ -327,8 +327,13 @@ test('someone who leaves is shut out at once and their students go to colleagues
 test('consent: a student who says stop disappears from staff and is erased after a year', async () => {
   const id = (await priya.get<List>('/api/students?sort=name')).body.rows[0]!.id;
   await priya.post(`/api/students/${id}/consent`, { action: 'withdraw' });
-  assert.equal((await priya.get(`/api/students/${id}`)).status, 404);
-  assert.equal((await arjun.get(`/api/students/${id}`)).status, 404);
+  const imran = await pc(o, 'usr_imran');
+  const denied = () => o.db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM access_log WHERE action = 'student.denied' AND student_id = ?`, id)!.n;
+  for (const [who, code] of [[priya, 'stopped'], [arjun, 'stopped'], [imran, 'missing']] as const) {
+    const answer = await who.get<{ code: string }>(`/api/students/${id}`);
+    assert.deepEqual([answer.status, answer.body.code], [404, code], 'only the people who had this student are told why');
+  }
+  assert.equal(denied(), 1, 'a screen that was already open is not logged as a break-in attempt');
   const seen = (await kavita.get<StudentDetail>(`/api/students/${id}`)).body;
   assert.equal(seen.consent, 'withdrawn');
   assert.equal((await kavita.post(`/api/students/${id}/messages`, { channel: 'whatsapp', templateId: 'follow_up' })).code, 'consent');

@@ -107,7 +107,10 @@ export function useData<T>(path: string | null, refresh?: (signal: Signal) => bo
       cache.set(asked, data);
       if (wanted.current === asked) setState({ path: asked, data });
     } catch (error) {
-      if (wanted.current === asked) setState((old) => ({ path: asked, data: old.path === asked ? old.data : undefined, error: error as Failure }));
+      // A dropped connection keeps the last answer on screen. A 404 clears it: the record is no longer this person's to see.
+      const gone = (error as Failure).status === 404;
+      if (gone) cache.delete(asked);
+      if (wanted.current === asked) setState((old) => ({ path: asked, data: !gone && old.path === asked ? old.data : undefined, error: error as Failure }));
     }
   }, []);
 

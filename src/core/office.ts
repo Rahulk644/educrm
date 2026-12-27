@@ -241,7 +241,11 @@ export function createOffice(core: Core, guard: Guard, options: OfficeOptions) {
     const id = c.req.param('id')!;
     const found = openStudent(core, user(c), id);
     if (found) return found;
-    if (db.get(`SELECT 1 FROM students WHERE id = ?`, id)) log.write({ action: 'student.denied', actor: actor(c), studentId: id, ok: false });
+    const row = db.get<{ consent: string; owner_id: string | null; team_id: string | null; erased_at: number | null }>(`SELECT consent, owner_id, team_id, erased_at FROM students WHERE id = ?`, id);
+    // Whoever had this student is told why the record closed. That is not someone trying another person's list.
+    const theirs = row && (user(c).role === 'lead' ? row.team_id === user(c).team_id : row.owner_id === user(c).id);
+    if (theirs && row.consent === 'withdrawn' && !row.erased_at) throw new Refusal(404, 'stopped', 'This student asked us to stop, so nobody can call or write to them.');
+    if (row) log.write({ action: 'student.denied', actor: actor(c), studentId: id, ok: false });
     throw new Refusal(404, 'missing', 'That student is not in your list.');
   };
 

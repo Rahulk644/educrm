@@ -482,9 +482,17 @@ dialog::backdrop { background: rgb(16 24 40 / 0.4); }
 .locks p { grid-column: 2; color: var(--ink-2); }
 .code { font-size: 32px; line-height: 40px; font-weight: 600; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; }
 .accounts { display: grid; gap: 8px; }
-.accounts button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; border: 0; border-radius: 10px; background: var(--panel); box-shadow: 0 0 0 1px var(--line), var(--shadow-1); text-align: left; }
-.accounts button:hover { box-shadow: 0 0 0 2px var(--blue-ink); }
-.accounts button > :last-child { margin-left: auto; color: var(--ink-3); }
+.accounts > button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; border: 0; border-radius: 10px; background: var(--panel); box-shadow: 0 0 0 1px var(--line), var(--shadow-1); text-align: left; }
+.accounts > button:hover { box-shadow: 0 0 0 2px var(--blue-ink); }
+.accounts > button > :last-child { margin-left: auto; color: var(--ink-3); }
+
+/* The made-up office shows its logins, so nobody has to look them up. */
+.test-logins { gap: 0; }
+.test-logins .tiny { margin-bottom: 8px; }
+.test-logins button { display: grid; grid-template-columns: 88px 1fr; padding: 10px 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink-2); text-align: left; }
+.test-logins b { overflow-wrap: anywhere; color: var(--blue-ink); font-weight: 500; }
+.test-logins .tiny b { color: var(--ink); white-space: nowrap; }
+.test-logins button:hover b { text-decoration: underline; text-underline-offset: 3px; }
 
 /* One job, one narrow column. */
 .form { display: grid; gap: 16px; }

@@ -8,6 +8,7 @@ import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { createCore } from '../core/core.ts';
 import { DAY, HOUR, startOfDay } from '../core/core.ts';
+import { addTestLogins } from '../core/demo/logins.ts';
 import { seed } from '../core/demo/seed.ts';
 import { createSimulator } from '../core/demo/simulator.ts';
 import type { Facts } from '../core/guard.ts';
@@ -49,7 +50,10 @@ const core = createCore({
 });
 
 const people = () => db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM users`)!.n;
-if (demo && !people()) await seed(core, { students: Number(env.DEMO_STUDENTS ?? 420) });
+if (demo && !people()) {
+  await seed(core, { students: Number(env.DEMO_STUDENTS ?? 420) });
+  await addTestLogins(core);
+}
 if (!demo && !people()) {
   console.error('\nNobody can sign in yet. Run "npm run setup" first.\n');
   process.exit(1);

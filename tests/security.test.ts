@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { before, describe, test } from 'node:test';
 import { DEFAULT_SETTINGS } from '../src/core/core.ts';
+import { addTestLogins } from '../src/core/demo/logins.ts';
 import type { BreakInResult, Gate, StudentDetail, StudentRow } from '../src/core/types.ts';
 import { HOME, OFFICE, type Office, Pc, office, pc } from './harness.ts';
 
@@ -107,7 +108,7 @@ describe('only registered PCs on the office network', () => {
     const outside = new Pc(o);
     outside.ip = HOME;
     const gate = (await outside.send<Gate>('GET', '/api/gate', undefined, {})).body;
-    assert.deepEqual([gate.office, gate.device, gate.needsSetup, gate.demoAccounts], [false, 'none', false, []]);
+    assert.deepEqual([gate.office, gate.device, gate.needsSetup, gate.demoAccounts, gate.demoPassword], [false, 'none', false, [], null]);
   });
 });
 
@@ -304,6 +305,11 @@ test('passwords: wrong ones are refused and five in a row make that name wait', 
   assert.equal((await desk.post('/api/sign-in', { email: 'test@tamarind.example', password: 'correct horse battery' })).status, 200);
   for (let i = 0; i < 5; i += 1) assert.equal((await desk.post('/api/sign-in', { email: 'test@tamarind.example', password: 'guess' })).code, 'password');
   assert.equal((await desk.post('/api/sign-in', { email: 'test@tamarind.example', password: 'correct horse battery' })).code, 'slow-down');
+
+  // The demo's test logins go through this same door.
+  await addTestLogins(o.core);
+  const gate = (await desk.get<Gate>('/api/gate')).body;
+  for (const { email } of gate.demoAccounts) assert.equal((await desk.post('/api/sign-in', { email, password: gate.demoPassword })).status, 200);
 });
 
 test('someone who leaves is shut out at once and their students go to colleagues', async () => {

@@ -152,7 +152,8 @@ export type Gate = {
   needsSetup: boolean;
   demo: boolean;
   homeUrl: string | null;
-  demoAccounts: { id: string; name: string; role: Role; blurb: string }[];
+  demoAccounts: { id: string; name: string; email: string; role: Role; blurb: string }[];
+  demoPassword: string | null;
 };
 
 export type Template = { id: string; name: string; topic: Topic | null; body: string; channels: Channel[]; approvedFor: Channel[] };

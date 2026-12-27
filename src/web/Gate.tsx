@@ -110,6 +110,7 @@ function SignIn({ gate, onPass }: { gate: GateState; onPass(): void }) {
   const [form, setForm] = useState({ email: '', password: '' });
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
+  const [typing, setTyping] = useState(!gate.demo);
   const enter = async (path: string, body: object) => {
     setBusy(true);
     setProblem('');
@@ -122,7 +123,7 @@ function SignIn({ gate, onPass }: { gate: GateState; onPass(): void }) {
     }
     setBusy(false);
   };
-  if (gate.demo) {
+  if (!typing) {
     return (
       <div className="accounts">
         {gate.demoAccounts.map((account) => (
@@ -133,7 +134,8 @@ function SignIn({ gate, onPass }: { gate: GateState; onPass(): void }) {
           </button>
         ))}
         {problem && <p className="problem" role="alert">{problem}</p>}
-        <p className="tiny">Demo office with made-up students. A real office signs in with an email and password.</p>
+        <p className="tiny">Demo office with made-up students, so no password is needed. A real office signs in with an email and password.</p>
+        <div><button className="link" onClick={() => setTyping(true)}>Sign in with a test login instead</button></div>
       </div>
     );
   }
@@ -142,7 +144,13 @@ function SignIn({ gate, onPass }: { gate: GateState; onPass(): void }) {
       <label className="field"><span>Work email</span><input className="input" type="email" autoComplete="username" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></label>
       <label className="field"><span>Password</span><input className="input" type="password" autoComplete="current-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required /></label>
       {problem && <p className="problem" role="alert">{problem}</p>}
-      <div><button className="btn primary big" disabled={busy}>Sign in</button></div>
+      <div className="row"><button className="btn primary big" disabled={busy}>Sign in</button>{gate.demo && <button type="button" className="btn quiet" onClick={() => { setProblem(''); setTyping(false); }}>Back</button>}</div>
+      {gate.demo && (
+        <div className="stack test-logins">
+          <p className="tiny">Test logins. Press one to fill it in. They all use the password <b>{gate.demoPassword}</b></p>
+          {gate.demoAccounts.map(({ id, role, email }) => <button key={id} type="button" onClick={() => setForm({ email, password: gate.demoPassword ?? '' })}><span>{ROLE_NAME[role]}</span><b>{email}</b></button>)}
+        </div>
+      )}
     </form>
   );
 }

@@ -7,6 +7,7 @@ import { LOST_REASONS, STAGES } from './types.ts';
 import type { Core } from './core.ts';
 import { DAY, MINUTE, Refusal, saveSettings, startOfDay } from './core.ts';
 import type { Device, Facts, Guard, Visitor } from './guard.ts';
+import { DEMO_PASSWORD } from './demo/logins.ts';
 import { actorOf, checkPassword, hashPassword, isOffice, raiseAlert } from './guard.ts';
 import { assign, handOver } from './allocation.ts';
 import { normaliseEmail, normalisePhone } from './mask.ts';
@@ -105,11 +106,12 @@ export function createOffice(core: Core, guard: Guard, options: OfficeOptions) {
       demo,
       homeUrl: demo ? core.homeUrl : null,
       demoAccounts: demo ? demoAccounts() : [],
+      demoPassword: demo ? DEMO_PASSWORD : null,
     } satisfies Gate);
   });
 
   const demoAccounts = () => {
-    const pick = (role: Role) => db.get<{ id: string; name: string; role: Role }>(`SELECT id, name, role FROM users WHERE role = ? ORDER BY rowid LIMIT 1`, role)!;
+    const pick = (role: Role) => db.get<{ id: string; name: string; email: string; role: Role }>(`SELECT id, name, email, role FROM users WHERE role = ? ORDER BY rowid LIMIT 1`, role)!;
     const blurb: Record<Role, string> = { counsellor: 'Sees only their own students', lead: 'Sees one team', manager: 'Sees the office, its PCs and the log' };
     return (['counsellor', 'lead', 'manager'] as const).map((role) => ({ ...pick(role), blurb: blurb[role] }));
   };

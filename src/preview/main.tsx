@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import '../web/styles.css';
 import { createCore } from '../core/core.ts';
+import { addTestLogins } from '../core/demo/logins.ts';
 import { seed } from '../core/demo/seed.ts';
 import { createSimulator, demoProviders } from '../core/demo/simulator.ts';
 import { start } from '../core/start.ts';
@@ -35,6 +36,7 @@ async function boot() {
     http: (input, init) => simulator!.http(input, init),
   });
   await seed(core, { students: 240 });
+  await addTestLogins(core);
   const { office, gateway } = start(core, { setupCode: 'PREVIEW' });
   simulator = createSimulator(core, async (request) => gateway.app.fetch(request, { ip: HOME }));
   const { sim } = simulator;

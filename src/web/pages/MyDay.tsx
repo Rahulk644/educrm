@@ -1,63 +1,73 @@
 import { useEffect, useState } from 'react';
 import type { QueueItem } from '../../core/types.ts';
-import { useData } from '../api.ts';
+import { useApp } from '../app-state.ts';
 import { StudentView } from '../student/StudentView.tsx';
-import { ChannelIcon, Empty, Skeleton, clock, plural, span, useNow } from '../ui.tsx';
+import { Avatar, Empty, Skeleton, clock, cx, span, useNow } from '../ui.tsx';
 
 /** Why this student is on the list, in the fewest words. */
-export function reasonOf(item: QueueItem, now: number): { text: string; tone: '' | 'late' | 'soon' } {
-  const waited = span(now - item.since);
-  if (item.reason === 'desk') return { text: `At reception, ${waited}`, tone: item.overdue ? 'late' : 'soon' };
-  if (item.reason === 'reply') return { text: `Waiting ${waited}`, tone: item.due! < now ? 'late' : 'soon' };
-  if (item.reason === 'first') return item.due! < now ? { text: `New, ${span(now - item.due!)} late`, tone: 'late' } : { text: `New, call by ${clock(item.due!)}`, tone: 'soon' };
-  if (item.reason === 'followup') return item.due! < now ? { text: `Follow up, ${span(now - item.due!)} late`, tone: 'late' } : { text: `Follow up at ${clock(item.due!)}`, tone: '' };
-  return { text: `Quiet for ${waited}`, tone: '' };
+export function reasonOf(item: QueueItem, now: number): { text: string; late: boolean } {
+  const late = item.due !== null && item.due < now;
+  if (item.reason === 'desk') return { late, text: `At reception, ${span(now - item.since)}` };
+  if (item.reason === 'reply') return { late, text: `Waiting ${span(now - item.since)}` };
+  if (item.reason === 'first') return { late, text: late ? `New lead, call is ${span(now - item.due!)} late` : `New lead, call by ${clock(item.due!)}` };
+  if (item.reason === 'followup') return { late, text: late ? `Follow-up, ${span(now - item.due!)} late` : `Follow up at ${clock(item.due!)}` };
+  return { late, text: `Quiet for ${span(now - item.since)}` };
 }
 
-export function MyDay() {
-  const { data: queue, error } = useData<QueueItem[]>('/api/queue', (s) => s.type === 'student' || s.type === 'queue');
+/** Someone standing at reception, or anyone kept waiting past their time. The menu counts the same people. */
+export const isUrgent = (item: QueueItem, now: number) => item.reason === 'desk' || reasonOf(item, now).late;
+
+const GROUPS: [string, (item: QueueItem, now: number) => boolean][] = [
+  ['Do first', isUrgent],
+  ['Up next', (item, now) => item.reason !== 'quiet' && !isUrgent(item, now)],
+  ['Gone quiet', (item) => item.reason === 'quiet'],
+];
+
+export function MyDay({ title }: { title: string }) {
+  const { me, queue: { data: queue, error } } = useApp();
   const [chosen, setChosen] = useState<string | null>(null);
   const now = useNow();
-  const wide = matchMedia('(min-width: 821px)').matches;
 
   // On a big screen the first student opens by itself. On a phone the list comes first.
   useEffect(() => {
-    if (wide && !chosen && queue?.length) setChosen(queue[0]!.student.id);
-  }, [queue, chosen, wide]);
+    if (!chosen && queue?.length && matchMedia('(min-width: 821px)').matches) setChosen(queue[0]!.student.id);
+  }, [queue, chosen]);
 
   if (!queue) return error ? <Empty title={error.message} /> : <Skeleton rows={9} />;
   if (!queue.length && !chosen) return <Empty title="Nobody is waiting"><p>New leads and replies show up here the moment they arrive.</p></Empty>;
 
-  const due = queue.filter((item) => item.reason !== 'quiet');
-  const late = queue.filter((item) => item.due !== null && item.due < now && item.reason !== 'desk').length;
   return (
-    <div className={chosen ? 'split reading' : 'split'}>
+    <div className={cx('split', chosen && 'reading')}>
       <div className="queue">
-        <div className="queue-head">
-          <h2>{due.length ? `${plural(due.length, 'student')} to answer` : 'Nobody is waiting'}</h2>
-          {late > 0 && <span className="small strong" style={{ color: 'var(--late)' }}>{late} late</span>}
-        </div>
-        <ul>
-          {queue.map((item) => {
-            const { student } = item;
-            const why = reasonOf(item, now);
-            const icon = item.reason === 'followup' ? student.lastChannel : student.lastTextChannel ?? student.lastChannel;
-            return (
-              <li key={student.id}>
-                <button className="q" aria-current={student.id === chosen || undefined} onClick={() => setChosen(student.id)}>
-                  <span className="name clip">{student.name}</span>
-                  <span className={`why ${why.tone}`}>{why.text}</span>
-                  <span className="said">
-                    {icon && <ChannelIcon channel={icon} size={14} />}
-                    <span className="clip">{item.reason === 'followup' && student.followUpNote ? student.followUpNote : student.lastText ?? `${student.programme ?? 'New enquiry'}, ${student.city ?? student.source}`}</span>
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <header className="queue-head"><h1>{title}</h1></header>
+        {GROUPS.map(([name, belongs]) => {
+          const items = queue.filter((item) => belongs(item, now));
+          return items.length > 0 && (
+            <section key={name} aria-label={name}>
+              <h2 className="queue-group tiny"><span className="strong">{name}</span>{items.length}</h2>
+              <ul>
+                {items.map((item) => {
+                  const { student } = item;
+                  const why = reasonOf(item, now);
+                  return (
+                    <li key={student.id}>
+                      <button className="q" aria-current={student.id === chosen || undefined} onClick={() => setChosen(student.id)}>
+                        <Avatar name={student.name} size="mid" channel={item.reason === 'desk' ? 'walkin' : student.lastTextChannel ?? student.lastChannel} />
+                        <span>
+                          <span className="name clip">{student.name}</span>
+                          <span className={cx('why clip', why.late && 'late')}>{why.text}{me.role === 'lead' && student.owner ? `, with ${student.owner.name.split(' ')[0]}` : ''}</span>
+                          <span className="said clip">{item.reason === 'followup' && student.followUpNote ? student.followUpNote : student.lastText ?? `${student.programme ?? 'New enquiry'}, ${student.city ?? student.source}`}</span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })}
       </div>
-      <div className="record-slot">{chosen && <StudentView id={chosen} onClose={() => setChosen(null)} />}</div>
+      <div className="record-slot">{chosen && <StudentView id={chosen} onClose={() => setChosen(null)} closing="back" />}</div>
     </div>
   );
 }

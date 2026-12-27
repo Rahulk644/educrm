@@ -1,35 +1,42 @@
 import { useEffect, useState } from 'react';
 import { IconArrowLeft, IconInfoCircle, IconPhone, IconVideo, IconX } from '@tabler/icons-react';
 import type { Stage, StudentDetail } from '../../core/types.ts';
-import { LOST_REASONS, STAGES, STAGE_NAME } from '../../core/types.ts';
+import { STAGES, STAGE_NAME } from '../../core/types.ts';
 import type { Failure } from '../api.ts';
 import { api, useData } from '../api.ts';
 import { useApp } from '../app-state.ts';
-import { Avatar, Dialog, Empty, Skeleton, StageTag, firstName } from '../ui.tsx';
+import { Avatar, Empty, Masked, Pick, Skeleton, StageRing, cx, firstName } from '../ui.tsx';
+import { About } from './About.tsx';
 import { CallDock, openCall } from './CallDock.tsx';
 import { Composer } from './Composer.tsx';
-import { Facts } from './Facts.tsx';
+import { WhyLost } from './WhyLost.tsx';
+import { NextStep } from './NextStep.tsx';
 import { Timeline } from './Timeline.tsx';
 
-export function StudentView({ id, onClose, closeIcon = 'back' }: { id: string; onClose?: () => void; closeIcon?: 'back' | 'x' }) {
+/** One student: who they are, what to do next, everything said so far, and the reply. */
+export function StudentView({ id, onClose, closing }: { id: string; onClose(): void; closing: 'back' | 'x' }) {
   const { me, toast, startVideo, focus } = useApp();
   const { data: student, error, reload } = useData<StudentDetail>(`/api/students/${id}`, (s) => s.type === 'student' && s.id === id);
-  const [factsOpen, setFactsOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [losing, setLosing] = useState(false);
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
-    setFactsOpen(false);
+    setAboutOpen(false);
     focus(id);
   }, [id, focus]);
 
-  if (!student) return error ? <Empty title={error.message}>{onClose && <button className="btn" onClick={onClose}>Go back</button>}</Empty> : <Skeleton />;
+  if (!student) return error ? <Empty title={error.message}><button className="btn" onClick={onClose}>Go back</button></Empty> : <Skeleton />;
 
   const run = async (work: () => Promise<unknown>) => {
+    if (busy) return;
+    setBusy(true);
     try {
       await work();
       await reload();
     } catch (failure) {
       toast((failure as Failure).message, { bad: true });
     }
+    setBusy(false);
   };
   const call = openCall(student, me.id);
   const onLine = call !== undefined && ['ringing', 'connected'].includes(call.status ?? '');
@@ -42,44 +49,34 @@ export function StudentView({ id, onClose, closeIcon = 'back' }: { id: string; o
   const blocked = student.consent === 'withdrawn';
 
   return (
-    <article className="record" aria-label={student.name}>
+    <article className={cx('record', aboutOpen && 'open-about')} aria-label={student.name}>
       <header className="record-head">
-        {onClose && closeIcon === 'back' && <button className="icon-btn only-phone" aria-label="Back to the list" onClick={onClose}><IconArrowLeft size={20} /></button>}
-        <Avatar name={student.name} big />
-        <div className="grow" style={{ flexBasis: 130 }}>
+        {closing === 'back' && <button className="icon-btn back" aria-label="Back to the list" onClick={onClose}><IconArrowLeft size={20} /></button>}
+        <Avatar name={student.name} size="big" />
+        <div className="who-is">
           <h1 className="clip">{student.name}</h1>
-          <p className="muted clip">{[student.programme ?? 'Programme not said yet', student.city].filter(Boolean).join(', ')}</p>
+          <p className="facts-line"><span>{student.programme ?? 'Programme not said yet'}</span>{student.phone && <Masked value={student.phone} />}{student.city && <span>{student.city}</span>}</p>
         </div>
-        <label className="row hide-phone">
-          <StageTag stage={student.stage} bare />
-          <select className="input" style={{ width: 138, height: 32 }} aria-label="Stage" value={student.stage} onChange={(e) => (e.target.value === 'lost' ? setLosing(true) : move(e.target.value as Stage))}>
+        <span className="stage-pick">
+          <Pick label="Stage" value={student.stage} icon={<StageRing stage={student.stage} />} onChange={(to) => (to === 'lost' ? setLosing(true) : move(to as Stage))}>
             {STAGES.map((s) => <option key={s} value={s}>{STAGE_NAME[s]}</option>)}
-          </select>
-        </label>
-        <button className="btn" aria-label="Call" disabled={blocked || onLine} onClick={() => dial()}><IconPhone size={16} /><span>Call</span></button>
-        <button className="btn" aria-label="Video" disabled={blocked} onClick={video}><IconVideo size={16} /><span>Video</span></button>
-        <button className="icon-btn facts-toggle" aria-pressed={factsOpen} aria-label={factsOpen ? 'Show timeline' : 'Show details'} onClick={() => setFactsOpen(!factsOpen)}><IconInfoCircle size={20} color={factsOpen ? 'var(--blue-ink)' : undefined} /></button>
-        {onClose && closeIcon === 'x' && <button className="icon-btn" aria-label="Close" onClick={onClose}><IconX size={18} /></button>}
+          </Pick>
+        </span>
+        <button className="btn video-btn" aria-label="Video" title="Video call" disabled={blocked || busy} onClick={video}><IconVideo size={16} aria-hidden /><span>Video</span></button>
+        <button className="btn primary" disabled={blocked || onLine || busy} onClick={() => dial()}><IconPhone size={16} aria-hidden /><span className="word">Call</span></button>
+        <button className="icon-btn about-btn" aria-pressed={aboutOpen} aria-label="Details" title="Details" onClick={() => setAboutOpen(!aboutOpen)}><IconInfoCircle size={20} /></button>
+        {closing === 'x' && <button className="icon-btn" aria-label="Close" title="Close" onClick={onClose}><IconX size={20} /></button>}
       </header>
-      <div className={factsOpen ? 'record-main facts-open' : 'record-main'}>
+      <NextStep student={student} onChange={() => void reload()} onMet={() => void run(() => api('POST', `/api/students/${id}/met`, {}))} />
+      <div className="record-main">
         <div className="talk">
-          <Timeline student={student} onCall={dial} onMet={() => void run(() => api('POST', `/api/students/${id}/met`, {}))} />
-          {call ? <CallDock key={call.id} student={student} call={call} onDone={() => void reload()} onLost={() => setLosing(true)} /> : null}
+          <Timeline student={student} onCall={dial} />
+          {call && <CallDock key={call.id} student={student} call={call} onDone={() => void reload()} onLost={() => setLosing(true)} />}
           {!onLine && <Composer student={student} onSent={() => void reload()} />}
         </div>
-        <Facts student={student} onCall={dial} onChange={() => void reload()} />
+        <About student={student} onCall={dial} onChange={() => void reload()} />
       </div>
-      {losing && (
-        <Dialog className="" label="Mark as lost" onClose={() => setLosing(false)}>
-          <div className="ask">
-            <h1>Why did we lose {firstName(student.name)}?</h1>
-            <div style={{ display: 'grid', gap: 6 }}>
-              {LOST_REASONS.map((reason) => <button key={reason} className="btn" style={{ justifyContent: 'flex-start' }} onClick={() => { setLosing(false); move('lost', reason); }}>{reason}</button>)}
-            </div>
-            <button className="btn quiet" onClick={() => setLosing(false)}>Keep {firstName(student.name)} open</button>
-          </div>
-        </Dialog>
-      )}
+      {losing && <WhyLost name={student.name} onClose={() => setLosing(false)} onPick={(reason) => { setLosing(false); move('lost', reason); }} />}
     </article>
   );
 }

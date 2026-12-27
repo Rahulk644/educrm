@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Channel, MaskedContact, StudentDetail, TimelineEvent } from '../../core/types.ts';
+import { IconNote } from '@tabler/icons-react';
+import type { Channel, MaskedContact, Stage, StudentDetail, TimelineEvent } from '../../core/types.ts';
 import { CHANNELS, CHANNEL_NAME, STAGE_NAME } from '../../core/types.ts';
-import type { Stage } from '../../core/types.ts';
-import { ChannelIcon, Masked, clock, day, dayKey, firstName, length } from '../ui.tsx';
+import { ChannelIcon, ChannelStop, Masked, clock, cx, day, dayKey, firstName, length } from '../ui.tsx';
 
 const TOKEN = /\{\{(con_[a-z0-9]+)\}\}/;
 
@@ -39,13 +39,17 @@ function headline(e: TimelineEvent, student: string): string {
     if (e.status === 'invited') return `${us} sent a video link`;
     return 'Video call, not joined';
   }
-  if (e.kind === 'visit') return e.status === 'waiting' ? `${them} is at reception, token ${e.meta.token}` : `${them} visited`;
+  if (e.kind === 'visit') return e.status === 'waiting' ? `${them} is at reception` : `${them} visited`;
   if (e.kind === 'form') return e.channel === 'walkin' ? 'Added at the desk' : `${them} filled the website form`;
   if (e.kind === 'note') return `Note by ${us}`;
   return e.direction === 'in' ? them : us;
 }
 
-export function Timeline({ student, onCall, onMet }: { student: StudentDetail; onCall(contactId?: string): void; onMet(): void }) {
+/** Two messages in a row from the same side on the same channel share one heading. */
+const follows = (e: TimelineEvent, before?: TimelineEvent) =>
+  before !== undefined && e.kind === 'message' && before.kind === 'message' && before.channel === e.channel && before.direction === e.direction && before.by?.id === e.by?.id && dayKey(before.at) === dayKey(e.at) && e.at - before.at < 600_000;
+
+export function Timeline({ student, onCall }: { student: StudentDetail; onCall(contactId?: string): void }) {
   const [only, setOnly] = useState<Channel | 'note' | null>(null);
   const { events } = student;
 
@@ -54,7 +58,9 @@ export function Timeline({ student, onCall, onMet }: { student: StudentDetail; o
     for (const e of events) if (e.channel) found.set(e.channel, (found.get(e.channel) ?? 0) + 1);
     return found;
   }, [events]);
+  const notes = events.filter((e) => e.kind === 'note').length;
   const shown = events.filter((e) => !only || (only === 'note' ? e.kind === 'note' : e.channel === only));
+  useEffect(() => setOnly(null), [student.id]);
 
   // Open at the newest event, and stay there when something new arrives or the reply box grows.
   const lastId = events.at(-1)?.id;
@@ -68,73 +74,62 @@ export function Timeline({ student, onCall, onMet }: { student: StudentDetail; o
     return () => watcher.disconnect();
   }, []);
 
-  let previousDay = '';
-  let previous: TimelineEvent | undefined;
+  const filter = (key: Channel | 'note', name: string, icon: React.ReactNode, count: number) => (
+    <button key={key} aria-pressed={only === key} aria-label={`${name}, ${count}`} title={name} onClick={() => setOnly(only === key ? null : key)}>
+      <span style={{ color: `var(--${key === 'note' ? 'ink-3' : key})` }}>{icon}</span><span className="name">{name}</span><span className="count">{count}</span>
+    </button>
+  );
   return (
     <>
       <div className="filters" role="group" aria-label="Show one channel">
         <button aria-pressed={!only} onClick={() => setOnly(null)}>Everything</button>
-        {CHANNELS.filter((c) => counts.has(c)).map((c) => (
-          <button key={c} aria-pressed={only === c} onClick={() => setOnly(only === c ? null : c)} title={CHANNEL_NAME[c]}>
-            <ChannelIcon channel={c} /> {CHANNEL_NAME[c]} {counts.get(c)}
-          </button>
-        ))}
-        {events.some((e) => e.kind === 'note') && <button aria-pressed={only === 'note'} onClick={() => setOnly(only === 'note' ? null : 'note')}>Notes</button>}
+        {CHANNELS.filter((c) => counts.has(c)).map((c) => filter(c, CHANNEL_NAME[c], <ChannelIcon channel={c} size={14} />, counts.get(c)!))}
+        {notes > 0 && filter('note', 'Notes', <IconNote size={14} aria-hidden />, notes)}
       </div>
       <div
         className="spine" tabIndex={0} role="region" aria-label="Timeline" ref={spine}
         onScroll={(e) => { const el = e.currentTarget; atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; }}
       >
         <ol>
-          {shown.map((e) => {
-            const newDay = dayKey(e.at) !== previousDay;
-            previousDay = dayKey(e.at);
-            const same = !newDay && previous !== undefined && e.kind === 'message' && previous.kind === 'message' && previous.channel === e.channel && previous.direction === e.direction && e.at - previous.at < 600_000;
-            previous = e;
-            return [
-              newDay && <li key={`d${e.at}`} className="day">{day(e.at)}</li>,
-              <Entry key={e.id} e={e} same={same} student={student} onCall={onCall} onMet={onMet} />,
-            ];
-          })}
+          {shown.map((e, i) => [
+            dayKey(e.at) !== (shown[i - 1] ? dayKey(shown[i - 1]!.at) : '') && <li key={`d${e.at}`} className="day">{day(e.at)}</li>,
+            <Entry key={e.id} e={e} same={follows(e, shown[i - 1])} student={student} onCall={onCall} />,
+          ])}
         </ol>
       </div>
     </>
   );
 }
 
-function Entry({ e, same, student, onCall, onMet }: { e: TimelineEvent; same: boolean; student: StudentDetail; onCall(contactId?: string): void; onMet(): void }) {
-  const waiting = e.direction === 'in' && student.waitingSince !== null && e.at >= student.waitingSince;
+function Entry({ e, same, student, onCall }: { e: TimelineEvent; same: boolean; student: StudentDetail; onCall(contactId?: string): void }) {
+  const time = <time dateTime={new Date(e.at).toISOString()}>{clock(e.at)}</time>;
   if (e.kind === 'stage' || e.kind === 'assigned' || e.kind === 'consent') {
     return (
-      <li className="ev minor">
-        <span className="node" />
+      <li className="ev minor" title={clock(e.at)}>
         {e.kind === 'stage' && <>Moved to <b>{STAGE_NAME[e.meta.to as Stage]}</b>{e.meta.reason ? `. ${e.meta.reason}` : ''}</>}
         {e.kind === 'assigned' && <>Given to <b>{e.meta.to}</b>. {e.meta.reason}</>}
         {e.kind === 'consent' && <><b>Asked us to stop.</b> {e.meta.reason}</>}
       </li>
     );
   }
-  const side = e.kind === 'note' ? 'note' : e.direction === 'out' ? 'out' : 'in';
-  const colour = { '--c': e.channel ? `var(--${e.channel})` : 'var(--soon)' } as React.CSSProperties;
+  const bad = e.status === 'failed' || e.status === 'retrying';
+  const status = e.direction === 'out' && e.kind === 'message' && STATUS[e.status ?? ''];
   return (
-    <li className={`ev ${side} ${same ? 'same' : ''}`} style={colour}>
-      <span className="node" title={e.channel ? CHANNEL_NAME[e.channel] : 'Note'}>
-        {e.channel ? <ChannelIcon channel={e.channel} size={15} /> : <span className="strong" aria-hidden>N</span>}
-      </span>
+    <li className={cx('ev', e.kind === 'note' ? 'note' : e.direction, same && 'same')} title={same ? clock(e.at) : undefined}>
+      {!same && (e.channel ? <ChannelStop channel={e.channel} title={CHANNEL_NAME[e.channel]} /> : <span className="disc"><IconNote size={16} stroke={1.9} aria-hidden /></span>)}
       {!same && (
         <div className="who">
-          <b>{headline(e, student.name)}</b>
-          {e.kind === 'message' && e.channel && <span className="muted">{CHANNEL_NAME[e.channel]}</span>}
-          {e.meta.outcome && <span className="chip" style={{ height: 20 }}>{e.meta.outcome}</span>}
-          <time dateTime={new Date(e.at).toISOString()}>{clock(e.at)}</time>
-          {e.kind === 'visit' && e.status === 'waiting' && <button className="btn small" onClick={onMet}>I have met them</button>}
+          <b className="clip">{headline(e, student.name)}</b>
+          {e.kind === 'message' && e.channel && <span className="via">{CHANNEL_NAME[e.channel]}{e.meta.auto ? ', automatic' : ''}</span>}
+          {e.meta.outcome && <span className="chip">{e.meta.outcome}</span>}
+          {time}
         </div>
       )}
-      {e.meta.subject && <div className="small strong">{e.meta.subject}</div>}
-      {e.text && <div className={waiting ? 'said waiting' : 'said'}><Said text={e.text} contacts={student.contacts} onCall={onCall} /></div>}
-      {e.direction === 'out' && e.kind === 'message' && (
-        <div className={`status ${e.status === 'failed' || e.status === 'retrying' ? 'bad' : ''}`}>
-          {STATUS[e.status ?? ''] ?? ''}{e.meta.auto ? ', automatic' : ''}{e.meta.error ? `. ${e.meta.error}` : ''}{same ? `, ${clock(e.at)}` : ''}
+      {e.meta.subject && <div className="subject">{e.meta.subject}</div>}
+      {e.text && (
+        <div className="line">
+          <div className="said"><Said text={e.text} contacts={student.contacts} onCall={onCall} /></div>
+          {status && <span className={cx('status', bad && 'bad')}>{status}{e.meta.error ? `. ${e.meta.error}` : ''}</span>}
         </div>
       )}
     </li>

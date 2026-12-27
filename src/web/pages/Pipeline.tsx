@@ -1,24 +1,28 @@
 import { useState } from 'react';
+import { IconArrowsExchange } from '@tabler/icons-react';
 import type { Stage, StudentRow } from '../../core/types.ts';
-import { LOST_REASONS, STAGE_NAME } from '../../core/types.ts';
+import { STAGES, STAGE_NAME } from '../../core/types.ts';
 import type { Failure } from '../api.ts';
 import { api, useData } from '../api.ts';
-import { useApp } from '../app-state.ts';
-import { Dialog, Empty, Skeleton, firstName, span } from '../ui.tsx';
+import { useApp, useFilters } from '../app-state.ts';
+import { WhyLost } from '../student/WhyLost.tsx';
+import { Avatar, Empty, PageHead, Pick, Skeleton, StageRing, cx, firstName, plural, span, useNow } from '../ui.tsx';
 
 type Column = { stage: Stage; count: number; students: StudentRow[] };
 type Options = { programmes: string[]; counsellors: { id: string; name: string }[] };
+const FINISHED: Stage[] = ['enrolled', 'lost'];
 
 export function Pipeline() {
   const { me, open, toast } = useApp();
-  const [programme, setProgramme] = useState('');
-  const [owner, setOwner] = useState('');
+  const [{ programme, owner }, set] = useFilters(['programme', 'owner'] as const);
   const { data: options } = useData<Options>('/api/options');
   const query = new URLSearchParams({ ...(programme && { programme }), ...(owner && { owner }) }).toString();
   const { data: columns, error, reload } = useData<Column[]>(`/api/pipeline${query && `?${query}`}`, (s) => s.type === 'student');
   const [dragged, setDragged] = useState<StudentRow | null>(null);
   const [over, setOver] = useState<Stage | null>(null);
   const [losing, setLosing] = useState<StudentRow | null>(null);
+  const [wide, setWide] = useState<Stage[]>([]);
+  const now = useNow();
 
   const move = async (student: StudentRow, stage: Stage, reason?: string) => {
     if (student.stage === stage) return;
@@ -31,60 +35,61 @@ export function Pipeline() {
     }
     await reload();
   };
+  const dropOn = (stage: Stage) => ({
+    onDragOver: (e: React.DragEvent) => { e.preventDefault(); setOver(stage); },
+    onDragLeave: () => setOver(null),
+    onDrop: () => { setOver(null); if (dragged) void move(dragged, stage); },
+  });
+  const active = columns?.filter((c) => !FINISHED.includes(c.stage)).reduce((sum, c) => sum + c.count, 0);
 
   return (
     <>
-      <div className="toolbar">
-        <select className="input" aria-label="Programme" value={programme} onChange={(e) => setProgramme(e.target.value)}>
+      <PageHead title="Pipeline" note={active === undefined ? '' : `${plural(active, 'student')} in progress`}>
+        <Pick label="Programme" value={programme} on={Boolean(programme)} onChange={(value) => set({ programme: value })}>
           <option value="">Every programme</option>{options?.programmes.map((p) => <option key={p}>{p}</option>)}
-        </select>
+        </Pick>
         {me.role !== 'counsellor' && (
-          <select className="input" aria-label="Counsellor" value={owner} onChange={(e) => setOwner(e.target.value)}>
+          <Pick label="Counsellor" value={owner} on={Boolean(owner)} onChange={(value) => set({ owner: value })}>
             <option value="">Every counsellor</option>{options?.counsellors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+          </Pick>
         )}
-        <span className="muted small hide-phone" style={{ marginLeft: 'auto' }}>Drag a student to change stage</span>
-      </div>
+      </PageHead>
       {!columns ? (error ? <Empty title={error.message} /> : <Skeleton />) : (
-        <div className="board body">
-          {columns.map((col) => (
-            <section
-              key={col.stage} className={over === col.stage ? 'col over' : 'col'} aria-label={STAGE_NAME[col.stage]}
-              onDragOver={(e) => { e.preventDefault(); setOver(col.stage); }}
-              onDragLeave={() => setOver(null)}
-              onDrop={() => { setOver(null); if (dragged) void move(dragged, col.stage); }}
-            >
-              <div className="col-head"><h2>{STAGE_NAME[col.stage]}</h2><span className="muted small">{col.count}</span></div>
+        <div className="board">
+          {columns.map((col) => FINISHED.includes(col.stage) && !wide.includes(col.stage) ? (
+            <section key={col.stage} className={cx('col shut', over === col.stage && 'over')} aria-label={STAGE_NAME[col.stage]} {...dropOn(col.stage)}>
+              <button title={`Show ${STAGE_NAME[col.stage].toLowerCase()} students`} onClick={() => setWide([...wide, col.stage])}><StageRing stage={col.stage} />{STAGE_NAME[col.stage]}<span className="n">{col.count}</span></button>
+            </section>
+          ) : (
+            <section key={col.stage} className={cx('col', over === col.stage && 'over')} aria-label={STAGE_NAME[col.stage]} {...dropOn(col.stage)}>
+              <h2 className="col-head" style={{ fontSize: 14, lineHeight: '20px' }}><StageRing stage={col.stage} />{STAGE_NAME[col.stage]}<span className="n">{col.count}</span></h2>
               <div className="col-list">
                 {col.students.map((s) => (
-                  <button key={s.id} className={dragged?.id === s.id ? 'card drag' : 'card'} draggable onDragStart={() => setDragged(s)} onDragEnd={() => setDragged(null)} onClick={() => open(s.id)}>
-                    <span className="strong clip">{s.name}</span>
-                    <span className="row small muted" style={{ gap: 6 }}>
-                      <span className="clip grow">{s.programme ?? 'Programme not said'}</span>
-                      {me.role !== 'counsellor' && s.owner && <span className="tiny" style={{ flex: 'none' }}>{firstName(s.owner.name)}</span>}
+                  <div key={s.id} className={cx('card', dragged?.id === s.id && 'drag')} draggable onDragStart={(e) => { e.dataTransfer.setData('text/plain', ''); setDragged(s); }} onDragEnd={() => setDragged(null)}>
+                    <button onClick={() => open(s.id)}>
+                      <span className="name clip">{s.name}</span>
+                      <span className="muted clip">{s.programme ?? 'Programme not said'}</span>
+                      <span className="foot">
+                        {s.waitingSince
+                          ? <span className={cx(now - s.waitingSince > me.replyMinutes * 60_000 && 'late strong')}>Waiting {span(now - s.waitingSince)}</span>
+                          : <span>{span(now - s.stageAt)} here</span>}
+                        {me.role !== 'counsellor' && s.owner && <span title={`With ${s.owner.name}`}><Avatar name={s.owner.name} /><span className="sr">With {s.owner.name}</span></span>}
+                      </span>
+                    </button>
+                    <span className="move" title="Move to another stage">
+                      <IconArrowsExchange size={16} aria-hidden />
+                      <select aria-label={`Move ${s.name} to`} value={s.stage} onChange={(e) => void move(s, e.target.value as Stage)}>{STAGES.map((stage) => <option key={stage} value={stage}>{STAGE_NAME[stage]}</option>)}</select>
                     </span>
-                    <span className="small">
-                      {s.waitingSince ? <span className="chip soon" style={{ height: 20 }}>Waiting {span(Date.now() - s.waitingSince)}</span> : <span className="tiny">{span(Date.now() - s.stageAt)} here</span>}
-                    </span>
-                  </button>
+                  </div>
                 ))}
-                {col.count > col.students.length && <p className="tiny" style={{ padding: '4px 6px' }}>and {col.count - col.students.length} more in Students</p>}
+                {col.count > col.students.length && <a className="btn quiet small" href={`#students?${new URLSearchParams({ stage: col.stage, ...(programme && { programme }), ...(owner && { owner }) })}`}>Show all {col.count}</a>}
+                {col.count === 0 && <p className="tiny" style={{ padding: '4px 4px 12px' }}>Nobody here</p>}
               </div>
             </section>
           ))}
         </div>
       )}
-      {losing && (
-        <Dialog className="" label="Mark as lost" onClose={() => setLosing(null)}>
-          <div className="ask">
-            <h1>Why did we lose {firstName(losing.name)}?</h1>
-            <div style={{ display: 'grid', gap: 6 }}>
-              {LOST_REASONS.map((reason) => <button key={reason} className="btn" style={{ justifyContent: 'flex-start' }} onClick={() => { setLosing(null); void move(losing, 'lost', reason); }}>{reason}</button>)}
-            </div>
-            <button className="btn quiet" onClick={() => setLosing(null)}>Cancel</button>
-          </div>
-        </Dialog>
-      )}
+      {losing && <WhyLost name={losing.name} onClose={() => setLosing(null)} onPick={(reason) => { setLosing(null); void move(losing, 'lost', reason); }} />}
     </>
   );
 }

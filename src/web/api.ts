@@ -18,7 +18,8 @@ const SHUT_OUT = ['network', 'device', 'device-pending', 'device-revoked', 'sign
 let onShutOut: (failure: Failure) => void = () => undefined;
 export const whenShutOut = (listener: typeof onShutOut) => void (onShutOut = listener);
 
-export async function api<T = { ok: true }>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: object): Promise<T> {
+/** `quiet` is for the check that a refusal starts. If its own refusal started another, a PC with a wrong clock would ask for ever. */
+export async function api<T = { ok: true }>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: object, { quiet = false } = {}): Promise<T> {
   const text = body ? JSON.stringify(body) : '';
   let response: Response;
   try {
@@ -29,7 +30,7 @@ export async function api<T = { ok: true }>(method: 'GET' | 'POST' | 'PATCH', pa
   const answer = (await response.json().catch(() => ({ error: 'The server sent something unreadable.', code: 'server' }))) as T & ApiError;
   if (response.ok) return answer;
   const failure = new Failure(response.status, answer);
-  if (SHUT_OUT.includes(failure.code)) onShutOut(failure);
+  if (!quiet && SHUT_OUT.includes(failure.code)) onShutOut(failure);
   throw failure;
 }
 

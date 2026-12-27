@@ -1,9 +1,11 @@
 import { useState } from 'react';
+import { IconPhoneOff } from '@tabler/icons-react';
 import type { StudentDetail, TimelineEvent } from '../../core/types.ts';
+import type { Failure } from '../api.ts';
 import { api } from '../api.ts';
 import { useApp } from '../app-state.ts';
 import { transport } from '../transport.ts';
-import { firstName, length, officeHour, useNow } from '../ui.tsx';
+import { Pick, firstName, followUpTimes, length, useSeconds, whenIn } from '../ui.tsx';
 
 const ENDED = ['completed', 'no-answer', 'busy', 'failed'];
 
@@ -19,10 +21,12 @@ export function CallDock({ student, call, onDone, onLost }: { student: StudentDe
   const first = firstName(student.name);
   const contact = student.contacts.find((c) => c.id === call.meta.contact);
   const whom = contact && !contact.primary ? `${first}'s other number` : first;
-  const now = useNow(1000);
+  const now = useSeconds();
   const [connectedAt, setConnectedAt] = useState<number | null>(null);
   const [note, setNote] = useState('');
   const [followUp, setFollowUp] = useState('');
+  const [problem, setProblem] = useState('');
+  const [busy, setBusy] = useState(false);
 
   if (call.status === 'connected' && connectedAt === null) setConnectedAt(Date.now());
 
@@ -33,43 +37,47 @@ export function CallDock({ student, call, onDone, onLost }: { student: StudentDe
         <div className="row">
           <span className="pulse" />
           <span className="grow">
-            <b className="strong">{live ? `Connected to ${whom}, ${length(Math.max(0, (now - (connectedAt ?? now)) / 1000))}` : `Ringing ${whom}`}</b>
-            <span className="muted"> {live ? '' : 'Pick up your desk phone. They see the office number.'}</span>
+            <b className="num">{live ? `Connected to ${whom}, ${length(Math.max(0, (now - (connectedAt ?? now)) / 1000))}` : `Ringing ${whom}`}</b>
+            {!live && <span className="muted"> Pick up your desk phone. They see the office number.</span>}
           </span>
-          {me.demo && <button className="btn danger small" onClick={() => void transport().office(`/sim/hang-up/${call.id}`, { method: 'POST' })}>Hang up</button>}
+          {me.demo && <button className="btn danger small" onClick={() => void transport().office(`/sim/hang-up/${call.id}`, { method: 'POST' })}><IconPhoneOff size={16} aria-hidden />Hang up</button>}
         </div>
       </div>
     );
   }
 
   const answered = call.status === 'completed';
-  const picks: [string, number][] = [['Today 5 pm', officeHour(0, 17)], ['Tomorrow 11 am', officeHour(1, 11)], ['In 3 days', officeHour(3, 11)]];
-  const finish = async (outcome: string) => {
-    const at = picks.find(([label]) => label === followUp)?.[1];
-    await api('POST', `/api/students/${student.id}/calls/${call.id}/outcome`, { outcome, note, ...(at ? { followUpAt: at } : {}) });
-    if (outcome === 'Not interested') onLost();
-    onDone();
+  const finish = async (outcome: string, first?: () => Promise<unknown>) => {
+    if (busy) return;
+    setBusy(true);
+    setProblem('');
+    try {
+      await first?.();
+      await api('POST', `/api/students/${student.id}/calls/${call.id}/outcome`, { outcome, note, ...(followUp ? { followUpAt: Number(followUp) } : {}) });
+      if (outcome === 'Not interested') onLost();
+      onDone();
+    } catch (failure) {
+      setProblem((failure as Failure).message);
+      setBusy(false);
+    }
   };
+  const tellThem = () => api('POST', `/api/students/${student.id}/messages`, { channel: 'whatsapp', templateId: 'missed_you' });
   return (
     <div className="dock over">
       <div className="row wrap">
-        <b className="strong grow">{answered ? `How did it go with ${first}?` : `${first} did not pick up`}</b>
-        {(answered ? ['Interested', 'Thinking', 'Call back', 'Not interested'] : ['No answer']).map((outcome) => (
-          <button key={outcome} className={outcome === 'Interested' || outcome === 'No answer' ? 'btn primary small' : 'btn small'} onClick={() => void finish(outcome)}>{outcome === 'No answer' ? 'Log it' : outcome}</button>
-        ))}
-        {!answered && (
-          <button className="btn small" onClick={async () => { await api('POST', `/api/students/${student.id}/messages`, { channel: 'whatsapp', templateId: 'missed_you' }).catch(() => undefined); await finish('No answer'); }}>
-            Log it and send "Tried to call"
-          </button>
-        )}
+        <b className="grow">{answered ? `How did it go with ${first}?` : `${first} did not pick up`}</b>
+        <Pick label="Follow up" className="small" value={followUp} onChange={setFollowUp}>
+          <option value="">{student.followUpAt ? `Keep ${whenIn(student.followUpAt)}` : 'No follow-up'}</option>
+          {followUpTimes().map(([label, at]) => <option key={label} value={at}>{label}</option>)}
+        </Pick>
       </div>
+      {answered && <input className="input" placeholder="Note, if any" aria-label="Note about the call" autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} />}
       <div className="row wrap">
-        {answered && <input className="input grow" style={{ minWidth: 180 }} placeholder="Note, if any" aria-label="Note about the call" value={note} onChange={(e) => setNote(e.target.value)} />}
-        <select className="input" style={{ width: 170 }} aria-label="Follow up" value={followUp} onChange={(e) => setFollowUp(e.target.value)}>
-          <option value="">No follow-up</option>
-          {picks.filter(([, at]) => at > Date.now()).map(([label]) => <option key={label}>{label}</option>)}
-        </select>
+        {answered
+          ? ['Interested', 'Thinking', 'Call back', 'Not interested'].map((outcome) => <button key={outcome} className="btn" disabled={busy} onClick={() => void finish(outcome)}>{outcome}</button>)
+          : <><button className="btn primary" disabled={busy} onClick={() => void finish('No answer', tellThem)}>Save and send “Tried to call”</button><button className="btn" disabled={busy} onClick={() => void finish('No answer')}>Only save</button></>}
       </div>
+      {problem && <p className="problem" role="alert">{problem}</p>}
     </div>
   );
 }

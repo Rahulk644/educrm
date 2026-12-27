@@ -1,12 +1,17 @@
-import type { ReactNode } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import type { ChangeEvent, KeyboardEvent, ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  IconBrandWhatsapp, IconDeviceMobileMessage, IconDoorEnter, IconMail, IconMessageCircle, IconPhone, IconVideo,
+  IconBrandWhatsapp, IconChevronDown, IconDeviceMobileMessage, IconDoorEnter, IconMail, IconMessageCircle, IconPhone, IconSearch, IconVideo,
 } from '@tabler/icons-react';
 import type { Channel, Stage } from '../core/types.ts';
 import { PATH, STAGE_NAME } from '../core/types.ts';
+import { useApp } from './app-state.ts';
 
-export const CHANNEL_ICON = {
+export const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ');
+
+// ---------- Channels, people and stages ----------
+
+const CHANNEL_ICON = {
   whatsapp: IconBrandWhatsapp,
   call: IconPhone,
   sms: IconDeviceMobileMessage,
@@ -16,34 +21,80 @@ export const CHANNEL_ICON = {
   walkin: IconDoorEnter,
 } satisfies Record<Channel, unknown>;
 
+const inChannel = (channel: Channel) => ({ '--c': `var(--${channel})` }) as React.CSSProperties;
+
+/** In the colour of the words around it, so in a list only a late student stands out. */
 export function ChannelIcon({ channel, size = 16 }: { channel: Channel; size?: number }) {
   const Icon = CHANNEL_ICON[channel];
-  return <Icon size={size} stroke={1.9} color={`var(--${channel})`} aria-hidden />;
+  return <Icon size={size} stroke={1.9} aria-hidden />;
+}
+
+/** A channel as a stop on the line, in its own colour. */
+export function ChannelStop({ channel, title }: { channel: Channel; title?: string }) {
+  const Icon = CHANNEL_ICON[channel];
+  return <span className="disc" style={inChannel(channel)} title={title}><Icon size={16} stroke={1.9} aria-hidden /></span>;
 }
 
 export const firstName = (name: string) => name.split(' ')[0] ?? name;
 
-export function Avatar({ name, big }: { name: string; big?: boolean }) {
+/** Initials, with the channel they used last on the corner when that helps. */
+export function Avatar({ name, size, channel }: { name: string; size?: 'mid' | 'big'; channel?: Channel | null }) {
   const letters = name.split(' ').map((part) => part[0]).slice(0, 2).join('');
-  return <span className={big ? 'avatar big' : 'avatar'} aria-hidden>{letters}</span>;
-}
-
-/** Stage name with its place on the path, so progress reads without knowing the names. */
-export function StageTag({ stage, bare }: { stage: Stage; bare?: boolean }) {
-  const reached = PATH.indexOf(stage);
+  const Icon = channel ? CHANNEL_ICON[channel] : null;
   return (
-    <span className={`stage ${stage}`}>
-      <span className="pips" aria-hidden>{PATH.slice(1).map((step, i) => <i key={step} className={i < reached ? 'on' : ''} />)}</span>
-      {!bare && STAGE_NAME[stage]}
+    <span className={cx('avatar', size)} aria-hidden>
+      {letters}
+      {Icon && <span className="on" style={inChannel(channel!)}><Icon size={10} stroke={2.6} /></span>}
     </span>
   );
+}
+
+/** Fills up as the student moves along: empty when new, full when enrolled. */
+export function StageRing({ stage, size = 14 }: { stage: Stage; size?: number }) {
+  const step = PATH.indexOf(stage);
+  const around = 2 * Math.PI * 5;
+  return (
+    <svg className={cx('ring', stage)} width={size} height={size} viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {stage === 'enrolled' ? <><circle cx="7" cy="7" r="6" fill="currentColor" /><path d="m4.4 7.2 1.8 1.8 3.4-3.7" stroke="var(--panel)" strokeWidth="1.6" /></>
+        : stage === 'lost' ? <><circle cx="7" cy="7" r="5" strokeWidth="1.5" /><path d="m5.2 5.2 3.6 3.6m0-3.6L5.2 8.8" strokeWidth="1.5" /></>
+        : <><circle cx="7" cy="7" r="5" stroke="var(--line-strong)" />{step > 0 && <circle cx="7" cy="7" r="5" strokeDasharray={`${(step / 5) * around} ${around}`} transform="rotate(-90 7 7)" strokeLinecap="butt" />}</>}
+    </svg>
+  );
+}
+
+export function StageTag({ stage }: { stage: Stage }) {
+  return <span className="stage"><StageRing stage={stage} />{STAGE_NAME[stage]}</span>;
 }
 
 /** "+91 ••••• ••210" with the dots quiet and the last digits clear. */
 export function Masked({ value, onClick, title }: { value: string; onClick?: () => void; title?: string }) {
   const parts = value.split(/(•[•\s]*•|•)/);
   const inside = parts.map((part, i) => (part.includes('•') ? <span key={i} className="dots">{part}</span> : part));
-  return onClick ? <button type="button" className="masked" onClick={onClick} title={title}>{inside}</button> : <span className="masked">{inside}</span>;
+  return onClick ? <button type="button" className="masked" onClick={onClick} title={title}><IconPhone size={14} aria-hidden /><span>{inside}</span></button> : <span className="masked">{inside}</span>;
+}
+
+// ---------- Pieces every page shares ----------
+
+export function PageHead({ title, note, children }: { title: string; note?: ReactNode; children?: ReactNode }) {
+  const { find } = useApp();
+  return (
+    <header className="page-head">
+      <h1>{title}</h1>
+      {note && <span className="muted">{note}</span>}
+      <div className="tools">{children}<button className="icon-btn only-small" aria-label="Find a student" onClick={find}><IconSearch size={20} /></button></div>
+    </header>
+  );
+}
+
+/** A browser's own select in the shape of a button. `on` marks a filter that is narrowing the list. */
+export function Pick({ label, value, onChange, children, icon, className, on }: { label: string; value: string; onChange(value: string): void; children: ReactNode; icon?: ReactNode; className?: string; on?: boolean }) {
+  return (
+    <span className={cx('pick', className, on && 'on')}>
+      {icon}
+      <select aria-label={label} title={label} value={value} onChange={(e: ChangeEvent<HTMLSelectElement>) => onChange(e.target.value)}>{children}</select>
+      <IconChevronDown size={14} stroke={2} aria-hidden />
+    </span>
+  );
 }
 
 export function Skeleton({ rows = 6 }: { rows?: number }) {
@@ -55,11 +106,11 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 }
 
 export function Switch({ checked, onChange, children }: { checked: boolean; onChange(next: boolean): void; children: ReactNode }) {
-  return <label className="check switch"><input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} /><span>{children}</span></label>;
+  return <label className="row"><input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} /><span>{children}</span></label>;
 }
 
 /** A native dialog: the browser traps focus, closes on Escape and gives focus back. */
-export function Dialog({ onClose, className, children, label }: { onClose(): void; className: string; children: ReactNode; label: string }) {
+export function Dialog({ onClose, className, children, label }: { onClose(): void; className?: string; children: ReactNode; label: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -70,6 +121,40 @@ export function Dialog({ onClose, className, children, label }: { onClose(): voi
     <dialog ref={ref} className={className} aria-label={label} onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === ref.current) onClose(); }}>
       {children}
     </dialog>
+  );
+}
+
+/** A button that opens a short list. Arrow keys move, Escape closes, a click elsewhere closes. */
+export function Menu({ label, items }: { label: ReactNode; items: { key: string; view: ReactNode; run(): void }[] }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    root.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const away = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [open]);
+  const keys = (e: KeyboardEvent) => {
+    if (!open) return;
+    const all = [...root.current!.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    const at = all.indexOf(document.activeElement as HTMLElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      all[(at + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus();
+    }
+    if (e.key === 'Tab') setOpen(false);
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      setOpen(false);
+      root.current!.querySelector('button')!.focus();
+    }
+  };
+  return (
+    <div className="menu-root" ref={root} onKeyDown={keys}>
+      <button type="button" className="btn quiet small" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{label}</button>
+      {open && <div className="menu" role="menu">{items.map((item) => <button key={item.key} type="button" role="menuitem" onClick={() => { setOpen(false); item.run(); }}>{item.view}</button>)}</div>}
+    </div>
   );
 }
 
@@ -93,6 +178,8 @@ export function day(at: number) {
   return dayFormat.format(at);
 }
 export const when = (at: number) => `${day(at)}, ${clock(at)}`;
+/** The same inside a sentence: "tomorrow, 11:00 am", but still "Tue, 29 Dec, 11:00 am". */
+export const whenIn = (at: number) => when(at).replace(/^(Today|Yesterday|Tomorrow)/, (word) => word.toLowerCase());
 
 export function span(ms: number) {
   const minutes = Math.max(0, Math.round(ms / 60_000));
@@ -108,13 +195,34 @@ export function length(seconds: number) {
   return m ? `${m} min${s ? ` ${s} s` : ''}` : `${s} s`;
 }
 
-/** Re-renders now and then so "18 min" keeps counting. */
-export function useNow(every = 15_000) {
+// Waits keep counting on screen. One clock for the whole page, so the same wait never reads 18 minutes in the list and 19 beside it.
+const watchers = new Set<() => void>();
+let pageTime = Date.now();
+let ticking: ReturnType<typeof setInterval> | undefined;
+const tick = () => {
+  pageTime = Date.now();
+  for (const tell of watchers) tell();
+};
+const watch = (tell: () => void) => {
+  watchers.add(tell);
+  ticking ??= setInterval(tick, 15_000);
+  if (Date.now() - pageTime > 1000) tick();
+  return () => {
+    watchers.delete(tell);
+    if (watchers.size) return;
+    clearInterval(ticking);
+    ticking = undefined;
+  };
+};
+export const useNow = () => useSyncExternalStore(watch, () => pageTime);
+
+/** A clock that moves every second, for how long a call has lasted. */
+export function useSeconds() {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), every);
+    const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [every]);
+  }, []);
   return now;
 }
 
@@ -122,8 +230,12 @@ export const rupees = (amount: number, digits = 0) => `₹${amount.toLocaleStrin
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-IN')} ${n === 1 ? one : many}`;
 
 /** An Indian-time hour, `days` from today, as a timestamp. */
-export function officeHour(days: number, hour: number) {
+function officeHour(days: number, hour: number) {
   const offset = 5.5 * 3_600_000;
   const today = Math.floor((Date.now() + offset) / 86_400_000) * 86_400_000 - offset;
   return today + days * 86_400_000 + hour * 3_600_000;
 }
+
+/** The times people pick for a follow-up, leaving out any that have passed. */
+export const followUpTimes = () =>
+  ([['Today, 5 pm', officeHour(0, 17)], ['Tomorrow, 11 am', officeHour(1, 11)], ['In 3 days', officeHour(3, 11)], ['In a week', officeHour(7, 11)]] as [string, number][]).filter(([, at]) => at > Date.now());

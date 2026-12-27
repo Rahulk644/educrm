@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { IconCheck, IconLock, IconX } from '@tabler/icons-react';
+import { IconCheck, IconChevronRight, IconClock, IconLock, IconX } from '@tabler/icons-react';
 import type { Gate as GateState } from '../core/types.ts';
 import { ROLE_NAME } from '../core/types.ts';
 import type { Failure } from './api.ts';
 import { api } from './api.ts';
-import { createKey, forgetDevice, rememberDevice, rememberToken } from './device.ts';
+import { createKey, rememberDevice, rememberToken } from './device.ts';
 import { transport } from './transport.ts';
 import { Avatar } from './ui.tsx';
 
@@ -19,42 +19,44 @@ export function Mark({ size = 28 }: { size?: number }) {
   );
 }
 
-type LockState = 'pass' | 'fail' | 'wait';
+type LockState = 'pass' | 'fail' | 'asked' | 'wait';
 
 /** Three locks, in order. The first one that fails says why, and what to do about it. */
-export function Gate({ gate, locked, onPass, retry }: { gate: GateState; locked: string | null; onPass(): void; retry(): void }) {
+export function Gate({ gate, stopped, onPass, retry }: { gate: GateState; stopped: Failure | null; onPass(): void; retry(): void }) {
   const registered = gate.device === 'active';
+  // Until the first PC is registered there is no manager to ask, so only the setup code helps.
+  const waiting = gate.device === 'pending' && !gate.needsSetup;
+  const locked = stopped?.code === 'locked';
   const { preview } = transport();
   const locks: [string, LockState, string][] = [
     ['On the office network', gate.office ? 'pass' : 'fail', gate.office ? '' : 'You are somewhere else. No student data was sent to this screen, and this try was logged.'],
-    ['On a registered PC', !gate.office ? 'wait' : registered ? 'pass' : 'fail', registered ? (gate.deviceLabel ?? '') : ''],
-    ['Signed in', !gate.office || !registered ? 'wait' : locked ? 'fail' : 'wait', locked ?? ''],
+    ['On a registered PC', !gate.office ? 'wait' : registered ? 'pass' : waiting ? 'asked' : 'fail', registered ? (gate.deviceLabel ?? '') : ''],
+    ['Signed in', gate.office && registered && stopped ? 'fail' : 'wait', !stopped ? '' : locked ? stopped.message : 'Set its date and time to automatic, then try again.'],
   ];
   const title = !gate.office ? 'EduCRM only opens in the office'
-    : gate.device === 'pending' ? 'Ask a manager to approve this PC'
+    : waiting ? 'Ask a manager to approve this PC'
     : gate.device === 'revoked' ? 'This PC was removed'
     : !registered ? 'This PC is not registered yet'
-    : locked ? 'This account is locked'
+    : stopped ? (locked ? 'This account is locked' : "This PC's clock is wrong")
     : `Sign in to ${gate.institute}`;
 
   return (
     <main className="gate">
       <div className="gate-in">
-        <div className="row"><Mark /><b className="strong" style={{ fontSize: 16 }}>EduCRM</b></div>
-        <h1>{title}</h1>
+        <div className="stack" style={{ gap: 12 }}><div className="row"><Mark /><b style={{ fontSize: 16 }}>EduCRM</b></div><h1>{title}</h1></div>
         <ul className="locks">
           {locks.map(([name, state, note]) => (
             <li key={name} className={state}>
-              <span className="mark">{state === 'pass' ? <IconCheck size={15} stroke={3} /> : state === 'fail' ? <IconX size={15} stroke={3} /> : <IconLock size={14} />}</span>
+              <span className="mark">{state === 'pass' ? <IconCheck size={14} stroke={3} aria-label="Passed" /> : state === 'fail' ? <IconX size={14} stroke={3} aria-label="Stopped here" /> : state === 'asked' ? <IconClock size={14} stroke={2.5} aria-label="Waiting for a manager" /> : <IconLock size={14} aria-hidden />}</span>
               <span className="strong">{name}</span>
               {note && <p>{note}</p>}
             </li>
           ))}
         </ul>
-        {!gate.office ? <div>{preview?.atHome ? <button className="btn primary" onClick={() => { preview.setHome(false); retry(); }}>Go back to the office</button> : <button className="btn" onClick={retry}>Check again</button>}</div>
-          : gate.device === 'pending' ? <Pending code={gate.pairCode} retry={retry} />
-          : !registered ? <Register needsSetup={gate.needsSetup} revoked={gate.device === 'revoked'} retry={retry} />
-          : locked ? <div><button className="btn" onClick={retry}>Try again</button></div>
+        {!gate.office ? <div>{preview?.atHome ? <button className="btn primary big" onClick={() => { preview.setHome(false); retry(); }}>Go back to the office</button> : <button className="btn" onClick={retry}>Check again</button>}</div>
+          : waiting ? <Pending code={gate.pairCode} retry={retry} />
+          : !registered ? <Register key={String(gate.needsSetup)} needsSetup={gate.needsSetup} retry={retry} />
+          : stopped ? <div className="row"><button className="btn" onClick={retry}>Try again</button>{locked && <button className="btn quiet" onClick={() => void rememberToken('').then(retry)}>Sign in as someone else</button>}</div>
           : <SignIn gate={gate} onPass={onPass} />}
       </div>
     </main>
@@ -67,16 +69,16 @@ function Pending({ code, retry }: { code: string | null; retry(): void }) {
     return () => clearInterval(timer);
   }, [retry]);
   return (
-    <div style={{ display: 'grid', gap: 8 }}>
+    <div className="stack" style={{ gap: 8 }}>
       <p>Read this code to your manager. They approve it under Security.</p>
       <div className="code">{code}</div>
-      <p className="muted small">This page opens by itself once they do.</p>
+      <p className="tiny" role="status">This page opens by itself once they do.</p>
     </div>
   );
 }
 
-function Register({ needsSetup, revoked, retry }: { needsSetup: boolean; revoked: boolean; retry(): void }) {
-  const [label, setLabel] = useState(needsSetup ? 'Manager office' : '');
+function Register({ needsSetup, retry }: { needsSetup: boolean; retry(): void }) {
+  const [label, setLabel] = useState(needsSetup ? 'Manager PC' : '');
   const [code, setCode] = useState(new URLSearchParams(location.search).get('setup') ?? '');
   const [problem, setProblem] = useState('');
   const register = async () => {
@@ -84,20 +86,22 @@ function Register({ needsSetup, revoked, retry }: { needsSetup: boolean; revoked
     setProblem('');
     try {
       const { key, publicKey } = await createKey();
-      const { id } = await api<{ id: string }>('POST', '/api/devices/request', { label, publicKey, ...(needsSetup && code ? { setupCode: code } : {}) });
+      const { id } = await api<{ id: string }>('POST', '/api/devices/request', { label, publicKey, ...(needsSetup ? { setupCode: code } : {}) });
       await rememberDevice(id, label, key);
       if (location.search) history.replaceState(null, '', location.pathname);
       retry();
     } catch (failure) {
       setProblem((failure as Failure).message ?? 'This browser could not create a key.');
+      if ((failure as Failure).code === 'setup-code') retry(); // Someone may have used the code on another PC meanwhile.
     }
   };
   return (
-    <form style={{ display: 'grid', gap: 14 }} onSubmit={(e) => { e.preventDefault(); void (revoked ? forgetDevice().then(register) : register()); }}>
+    <form className="form" onSubmit={(e) => { e.preventDefault(); void register(); }}>
       <label className="field"><span>Name of this PC <span className="hint">as on its sticker</span></span><input className="input" placeholder="Desk 4" value={label} onChange={(e) => setLabel(e.target.value)} required /></label>
-      {needsSetup && <label className="field"><span>Setup code <span className="hint">from the server window. It works once</span></span><input className="input" value={code} onChange={(e) => setCode(e.target.value)} /></label>}
+      {needsSetup && <label className="field"><span>Setup code <span className="hint">from the server window. It works once</span></span><input className="input" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} required /></label>}
       {problem && <p className="problem" role="alert">{problem}</p>}
-      <div><button className="btn primary">{needsSetup ? 'Register this PC' : 'Ask to register this PC'}</button></div>
+      <div className="row"><button className="btn primary big">{needsSetup ? 'Register this PC' : 'Ask to register this PC'}</button></div>
+      {needsSetup && <p className="tiny">Only the first PC needs the code. After that, a manager approves each new one.</p>}
     </form>
   );
 }
@@ -123,8 +127,9 @@ function SignIn({ gate, onPass }: { gate: GateState; onPass(): void }) {
       <div className="accounts">
         {gate.demoAccounts.map((account) => (
           <button key={account.id} disabled={busy} onClick={() => void enter('/api/demo/sign-in', { userId: account.id })}>
-            <Avatar name={account.name} big />
-            <span><b className="strong">{ROLE_NAME[account.role]}</b><br /><span className="muted">{account.name}. {account.blurb}</span></span>
+            <Avatar name={account.name} size="big" />
+            <span><b>{ROLE_NAME[account.role]}</b><br /><span className="muted">{account.name}. {account.blurb}</span></span>
+            <IconChevronRight size={18} aria-hidden />
           </button>
         ))}
         {problem && <p className="problem" role="alert">{problem}</p>}
@@ -133,11 +138,11 @@ function SignIn({ gate, onPass }: { gate: GateState; onPass(): void }) {
     );
   }
   return (
-    <form style={{ display: 'grid', gap: 14 }} onSubmit={(e) => { e.preventDefault(); void enter('/api/sign-in', form); }}>
+    <form className="form" onSubmit={(e) => { e.preventDefault(); void enter('/api/sign-in', form); }}>
       <label className="field"><span>Work email</span><input className="input" type="email" autoComplete="username" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></label>
       <label className="field"><span>Password</span><input className="input" type="password" autoComplete="current-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required /></label>
       {problem && <p className="problem" role="alert">{problem}</p>}
-      <div><button className="btn primary" disabled={busy}>Sign in</button></div>
+      <div><button className="btn primary big" disabled={busy}>Sign in</button></div>
     </form>
   );
 }

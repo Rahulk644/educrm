@@ -1,5 +1,5 @@
 import { bytesToHex, randomBytes } from '@noble/hashes/utils.js';
-import { proofText } from '../core/proof.ts';
+import { asRead, proofText } from '../core/proof.ts';
 
 // This PC's identity: a signing key made by the browser and marked "not extractable", so no script,
 // extension or person can read it out. Every request is signed with it.
@@ -56,7 +56,7 @@ export async function signedHeaders(method: string, path: string, body: string):
   if (!device) return {};
   const time = String(Date.now());
   const nonce = bytesToHex(randomBytes(12));
-  const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, device.key, new TextEncoder().encode(proofText(method, path, time, nonce, body)));
+  const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, device.key, new TextEncoder().encode(proofText(method, asRead(path), time, nonce, body)));
   return {
     'x-device': device.id,
     'x-proof': `${time}.${nonce}.${btoa(String.fromCharCode(...new Uint8Array(signature)))}`,

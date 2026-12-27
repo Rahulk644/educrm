@@ -31,8 +31,6 @@
     "nodemailer": "^11.4.0"
   },
   "devDependencies": {
-    "@fontsource-variable/anek-devanagari": "^6.0.0",
-    "@fontsource-variable/anek-latin": "^6.0.0",
     "@tabler/icons-react": "^3.62.0",
     "@types/mailparser": "^3.9.0",
     "@types/node": "^26.6.12",

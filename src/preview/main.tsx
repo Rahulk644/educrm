@@ -52,8 +52,8 @@ async function boot() {
 
   await forgetDevice();
   const { key, publicKey } = await createKey();
-  const { id } = await api<{ id: string }>('POST', '/api/devices/request', { label: 'Desk 04', publicKey, setupCode: 'PREVIEW' });
-  await rememberDevice(id, 'Desk 04', key);
+  const { id } = await api<{ id: string }>('POST', '/api/devices/request', { label: 'Desk 16', publicKey, setupCode: 'PREVIEW' });
+  await rememberDevice(id, 'Desk 16', key);
 }
 
 const root = document.getElementById('root')!;

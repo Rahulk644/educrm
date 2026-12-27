@@ -4,10 +4,7 @@
 Student data stays on one PC in the office. Seven channels land on one timeline per student.</p>
 
 <p align="center">
-<a href="https://educrm-nova.vercel.app"><img alt="Open the live demo" src="https://img.shields.io/badge/live_demo-open-2b44c7"></a>
 <a href="https://github.com/Rahulk644/educrm/actions/workflows/test.yml"><img alt="Tests" src="https://github.com/Rahulk644/educrm/actions/workflows/test.yml/badge.svg"></a>
-<a href="docs/COST.md"><img alt="₹10.25 a seat a month at 50 seats" src="https://img.shields.io/badge/cost-%E2%82%B910.25_a_seat_at_50_seats-0d8750"></a>
-<a href="https://nodejs.org"><img alt="Node.js 22.18 or newer" src="https://img.shields.io/badge/node-22.18%2B-565962"></a>
 </p>
 
 <p align="center">

@@ -83,7 +83,7 @@ function BreakIn({ onDone }: { onDone(): void }) {
   const held = tried.filter((r) => r.blocked).length;
   const over = shown === results.length && results.length > 0 && !busy;
   return (
-    <section className="tile attack" ref={top}>
+    <section className="tile" ref={top}>
       <div className="row wrap">
         <div className="grow" style={{ flexBasis: 260 }}>
           <h2>Try to break in</h2>

@@ -37,7 +37,7 @@ export function ChannelStop({ channel, title }: { channel: Channel; title?: stri
 
 export const firstName = (name: string) => name.split(' ')[0] ?? name;
 
-/** Initials, where a name needs a face: the sign-in list and the search box. */
+/** Initials, for the list of people to sign in as. */
 export function Avatar({ name }: { name: string }) {
   const letters = name.split(' ').map((part) => part[0]).slice(0, 2).join('');
   return <span className="avatar" aria-hidden>{letters}</span>;

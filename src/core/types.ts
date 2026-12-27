@@ -191,7 +191,7 @@ export type Report = {
   cost: CostNow;
 };
 
-export type CostNow = { seats: number; platform: number; usage: number; perSeat: number; lines: { label: string; units: string; amount: number }[] };
+export type CostNow = { seats: number; platform: number; usage: number; lines: { label: string; units: string; amount: number }[] };
 
 export type DeviceRow = {
   id: string;

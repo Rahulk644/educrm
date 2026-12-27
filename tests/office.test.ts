@@ -101,17 +101,35 @@ test('losing a student ends what was planned for them, and a later follow-up or 
   assert.deepEqual(await day(), ['reply']);
 });
 
-test('when someone leaves, the manager hears how many students moved and how many nobody had room for', async () => {
+test('when someone leaves, the manager hears how many students moved, and the bill counts who is left and what was sent', async () => {
   const own = await office({ students: 200 });
   const boss = await pc(own, 'usr_kavita');
   const open = own.db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM students WHERE owner_id = 'usr_priya' AND stage NOT IN ('enrolled', 'lost') AND consent != 'withdrawn'`)!.n;
   // One colleague has room for two more. Everyone else is away.
   own.db.run(`UPDATE users SET available = 0 WHERE id != 'usr_neha'`);
   own.db.run(`UPDATE users SET capacity = 2 + (SELECT COUNT(*) FROM students WHERE owner_id = 'usr_neha' AND stage NOT IN ('enrolled', 'lost')) WHERE id = 'usr_neha'`);
-  const seats = async () => (await boss.get<Report>('/api/report')).body.cost.seats;
-  const before = await seats();
+  const bill = async () => (await boss.get<Report>('/api/report')).body.cost;
+  const before = (await bill()).seats;
   assert.deepEqual((await boss.post('/api/people/usr_priya/left')).body, { moved: 2, left: open - 2 });
-  assert.equal(await seats(), before - 1, 'the cost per seat is for people who still work here');
+  assert.equal((await bill()).seats, before - 1, 'the cost per seat is for people who still work here');
+
+  own.core.settings.rates = { whatsappReply: 2, whatsappTemplate: 3, whatsappFreeReplies: 2, sms: 5, callMinute: 10, platformMonthly: 500 };
+  own.db.run('DELETE FROM events');
+  let n = 0;
+  const add = (channel: string, meta: object = {}, direction = 'out', daysAgo = 1) =>
+    own.db.run(`INSERT INTO events (id, student_id, at, channel, direction, kind, meta) VALUES (?, (SELECT id FROM students LIMIT 1), ?, ?, ?, 'message', ?)`, `evt_bill${n += 1}`, own.core.now() - daysAgo * 86_400_000, channel, direction, JSON.stringify(meta));
+  const lines = async () => (await bill()).lines.map((l) => [l.label, l.units, l.amount]);
+  assert.deepEqual(await lines(), [['Calls', '0 minutes', 0], ['SMS', '0 sent', 0], ['WhatsApp', '0 sent, 0 free', 0]]);
+  for (let i = 0; i < 3; i += 1) add('whatsapp');
+  add('whatsapp', { templateId: 'fees' });
+  add('sms');
+  add('call', { seconds: 90 });
+  // Not on the bill: what a student sent, a channel that is free, and anything older than 30 days.
+  add('whatsapp', {}, 'in');
+  add('email');
+  add('sms', {}, 'out', 31);
+  assert.deepEqual(await lines(), [['Calls', '2 minutes', 15], ['SMS', '1 sent', 5], ['WhatsApp', '4 sent, 2 free', 5]]);
+  assert.equal((await bill()).usage, 25);
 });
 
 test('only a manager is told about new alerts, until they have looked', async () => {

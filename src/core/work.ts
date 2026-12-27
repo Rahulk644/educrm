@@ -160,7 +160,7 @@ export function costNow(core: Core): CostNow {
     { label: 'WhatsApp', units: `${say(replies + templates)} sent, ${say(free)} free`, amount: (replies - free) * rates.whatsappReply + templates * rates.whatsappTemplate },
   ];
   const usage = lines.reduce((sum, line) => sum + line.amount, 0);
-  return { seats, platform: rates.platformMonthly, usage, perSeat: seats ? (rates.platformMonthly + usage) / seats : 0, lines };
+  return { seats, platform: rates.platformMonthly, usage, lines };
 }
 
 const PROVIDER: Record<Channel, string> = {

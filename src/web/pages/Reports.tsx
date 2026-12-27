@@ -19,26 +19,30 @@ export function Reports() {
         <div className="tile stats">
           <Kpi label="New leads" value={r.leads30.toLocaleString('en-IN')} now={r.leads30} before={r.leadsPrev30} />
           <Kpi label="Enrolled" value={String(r.enrolled30)} now={r.enrolled30} before={r.enrolledPrev30} />
-          <Kpi label="Wait for first call" value={r.firstReplyMinutes === null ? 'None yet' : `${Math.round(r.firstReplyMinutes)} min`} now={r.firstReplyMinutes ?? 0} before={r.firstReplyPrev ?? 0} lessIsBetter />
-          <Stat label="Called in time" more={`within ${me.firstContactMinutes} minutes`}>{r.inTimePct ?? 0}%</Stat>
+          <Kpi label="Wait for first call" value={r.firstReplyMinutes === null ? 'None yet' : `${Math.round(r.firstReplyMinutes)} min`} now={r.firstReplyMinutes} before={r.firstReplyPrev} lessIsBetter />
+          <Stat label="Called in time" more={`within ${me.firstContactMinutes} minutes`}>{r.inTimePct === null ? 'None yet' : `${r.inTimePct}%`}</Stat>
         </div>
         <div className="halves">
           <Daily data={r.daily} />
           <Channels channels={r.channels} />
         </div>
-        <h2>All {plural(r.funnel[0]!.reached, 'student')} so far</h2>
-        <div className="halves">
-          <Funnel funnel={r.funnel} />
-          <Sources sources={r.sources} />
-        </div>
+        {r.funnel[0]!.reached > 0 && (
+          <>
+            <h2>All {plural(r.funnel[0]!.reached, 'student')} so far</h2>
+            <div className="halves">
+              <Funnel funnel={r.funnel} />
+              <Sources sources={r.sources} />
+            </div>
+          </>
+        )}
         {me.role === 'manager' && <Cost cost={r.cost} />}
       </div>
     </>
   );
 }
 
-function Kpi({ label, value, now, before, lessIsBetter }: { label: string; value: string; now: number; before: number; lessIsBetter?: boolean }) {
-  const change = before ? Math.round(((now - before) / before) * 100) : null;
+function Kpi({ label, value, now, before, lessIsBetter }: { label: string; value: string; now: number | null; before: number | null; lessIsBetter?: boolean }) {
+  const change = before && now !== null ? Math.round(((now - before) / before) * 100) : null;
   // A few percent either way is noise, not news.
   const flat = change !== null && Math.abs(change) < 5;
   const good = change !== null && (lessIsBetter ? change < 0 : change > 0);
@@ -51,18 +55,18 @@ function Bars({ rows }: { rows: { name: string; n: number; more: string }[] }) {
   const most = Math.max(...rows.map((r) => r.n), 1);
   return (
     <ul className="bars">
-      {rows.map((r) => <li key={r.name}><span>{r.name}</span><span className="track"><i style={{ width: `${(r.n / most) * 100}%` }} /><span className="tip">{r.more}</span></span><b>{r.n.toLocaleString('en-IN')}</b></li>)}
+      {rows.map((r) => <li key={r.name}><span>{r.name}</span><span className="track">{r.n > 0 && <i style={{ width: `${(r.n / most) * 100}%` }} />}<span className="tip">{r.more}</span></span><b>{r.n.toLocaleString('en-IN')}</b></li>)}
     </ul>
   );
 }
 
 function Funnel({ funnel }: { funnel: Report['funnel'] }) {
-  const all = Math.max(funnel[0]!.reached, 1);
+  const all = funnel[0]!.reached;
   const steps = funnel.slice(1).map((f, i) => ({ from: funnel[i]!, to: f, stayed: funnel[i]!.reached ? 1 - f.reached / funnel[i]!.reached : 0 }));
   const gap = steps.reduce((a, b) => (b.stayed > a.stayed ? b : a));
   return (
     <section className="tile">
-      <div><h3>How far they got</h3><p className="muted">Biggest drop: from {STAGE_NAME[gap.from.stage]} to {STAGE_NAME[gap.to.stage]}</p></div>
+      <div><h3>How far they got</h3>{gap.stayed > 0 && <p className="muted">Biggest drop: from {STAGE_NAME[gap.from.stage]} to {STAGE_NAME[gap.to.stage]}</p>}</div>
       <Bars rows={funnel.map((f) => ({ name: STAGE_NAME[f.stage], n: f.reached, more: `${Math.round((100 * f.reached) / all)}% of all students` }))} />
     </section>
   );
@@ -70,11 +74,11 @@ function Funnel({ funnel }: { funnel: Report['funnel'] }) {
 
 function Daily({ data }: { data: Report['daily'] }) {
   const [at, setAt] = useState<number | null>(null);
-  const most = Math.max(...data.map((d) => d.leads), 1);
+  const most = Math.max(...data.map((d) => d.leads));
   const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000].find((s) => most / s <= 4) ?? most;
-  const top = Math.ceil(most / step) * step;
+  const top = Math.ceil(Math.max(most, 1) / step) * step;
   const peaks = data.filter((d) => d.leads === most);
-  const busiest = `${plural(most, 'lead')} on ${peaks.length > 2 ? `${peaks.length} days` : peaks.map((d) => date(d.day)).join(' and ')}`;
+  const busiest = most ? `Busiest: ${plural(most, 'lead')} on ${peaks.length > 2 ? `${peaks.length} days` : peaks.map((d) => date(d.day)).join(' and ')}` : 'None in the last 30 days';
   const shown = at === null ? null : data[at]!;
   const keys = (e: React.KeyboardEvent) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -83,9 +87,9 @@ function Daily({ data }: { data: Report['daily'] }) {
   };
   return (
     <section className="tile">
-      <div><h3>New leads each day</h3><p className="muted">Busiest: {busiest}</p></div>
+      <div><h2>New leads each day</h2><p className="muted">{busiest}</p></div>
       <figure>
-        <div className={cx('columns', at !== null && 'pointed')} role="img" tabIndex={0} aria-label={`New leads each day for 30 days. Busiest: ${busiest}. Arrow keys read each day.`} onPointerLeave={() => setAt(null)} onBlur={() => setAt(null)} onKeyDown={keys}>
+        <div className={cx('columns', at !== null && 'pointed')} role="img" tabIndex={0} aria-label={`New leads each day for 30 days. ${busiest}. Arrow keys read each day.`} onPointerLeave={() => setAt(null)} onBlur={() => setAt(null)} onKeyDown={keys}>
           {Array.from({ length: top / step + 1 }, (_, i) => i * step).map((tick) => <span key={tick} className="tick" style={{ bottom: `${(tick / top) * 100}%` }}><span>{tick}</span></span>)}
           {data.map((d, i) => <span key={d.day} className={cx('slot', at === i && 'at')} onPointerEnter={() => setAt(i)}><i style={{ height: `${(d.leads / top) * 100}%` }} /></span>)}
           {shown && at !== null && <span className="tip" style={{ left: `${((at + 0.5) / data.length) * 100}%`, translate: at > data.length * 0.7 ? '-100% 0' : at < data.length * 0.3 ? '0 0' : '-50% 0' }}><b>{plural(shown.leads, 'lead')}</b> on {date(shown.day)}</span>}
@@ -102,7 +106,7 @@ function Channels({ channels }: { channels: Report['channels'] }) {
   const all = talk.reduce((sum, c) => sum + c.total, 0);
   return (
     <section className="tile">
-      <div><h3>How we talk</h3><p className="muted">{all.toLocaleString('en-IN')} messages, calls and visits</p></div>
+      <div><h2>How we talk</h2><p className="muted">{all.toLocaleString('en-IN')} messages, calls and visits</p></div>
       <Bars rows={talk.map((c) => ({ name: CHANNEL_NAME[c.channel], n: c.total, more: `${c.inbound.toLocaleString('en-IN')} from students` }))} />
     </section>
   );
@@ -121,15 +125,14 @@ function Sources({ sources }: { sources: Report['sources'] }) {
 
 /** Two bills, one line each: ours, which is the same for any number of people, and the phone companies', which is not. */
 function Cost({ cost }: { cost: Report['cost'] }) {
-  const seats = Math.max(cost.seats, 1);
-  const sizes = [25, 50, 100, 200].filter((n) => n > seats).slice(0, 2);
+  const sizes = [25, 50, 100, 200].filter((n) => n > cost.seats).slice(0, 2);
   return (
     <>
       <h2>What this office costs to run</h2>
       <div className="tile">
         <div className="stats">
           <Stat label="EduCRM" more="a month, for everyone">{rupees(cost.platform)}</Stat>
-          <Stat label={`With ${plural(seats, 'counsellor')}`} more="each, now">{rupees(cost.platform / seats, 2)}</Stat>
+          {cost.seats > 0 && <Stat label={`With ${plural(cost.seats, 'counsellor')}`} more="each, now">{rupees(cost.platform / cost.seats, 2)}</Stat>}
           {sizes.map((n) => <Stat key={n} label={`With ${n} counsellors`} more="each">{rupees(cost.platform / n, 2)}</Stat>)}
         </div>
         <div className="stats lesser">

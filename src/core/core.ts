@@ -31,7 +31,7 @@ export type Providers = {
   off: Channel[];
 };
 
-/** Rupees. Sources and dates are in docs/COST.md. */
+/** Rupees. Sources are in docs/cost-per-seat.xlsx. */
 export type Rates = {
   whatsappReply: number;
   whatsappTemplate: number;

@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EduCRM: watch the video or open the live demo</title>
+<meta name="description" content="An admissions CRM that keeps student data on one PC in the office. Watch how it works, or use it yourself.">
+<meta property="og:title" content="EduCRM: the student's number stays in the office">
+<meta property="og:description" content="Watch how it works in two and a half minutes, or open the live demo.">
+<meta property="og:image" content="https://educrm-nova.vercel.app/share.jpg">
+<meta property="og:url" content="https://educrm-nova.vercel.app">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/mark.svg">
+<style>
+/* Colours, type and corners are the app's own, from src/web/styles.css. */
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#f4f5f8, #0f1116);
+  --panel: light-dark(#ffffff, #171a21);
+  --hover: light-dark(#eff1f5, #262b35);
+  --line: light-dark(#eaecf0, #242933);
+  --control: light-dark(#878d9a, #727989);
+  --ink: light-dark(#181c23, #eceef3);
+  --ink-2: light-dark(#4b515e, #b4bac6);
+  --blue: light-dark(#2b44c7, #4a63e6);
+  --blue-hover: light-dark(#2237a6, #5b73f0);
+  --blue-ink: light-dark(#2b44c7, #a6b8ff);
+}
+* { box-sizing: border-box; margin: 0; }
+body {
+  min-height: 100svh; padding: 32px 24px; display: grid; align-content: center; justify-items: center; gap: 32px;
+  background: var(--ground); color: var(--ink);
+  font: 400 16px/24px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans', system-ui, sans-serif;
+}
+header, main, footer { width: 100%; max-width: 1040px; }
+a { color: var(--blue-ink); }
+:focus-visible { outline: 2px solid var(--blue-ink); outline-offset: 2px; }
+.brand { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 600; }
+.brand img { display: block; }
+h1 { margin-top: 24px; font-size: 36px; line-height: 40px; font-weight: 600; letter-spacing: -.02em; text-wrap: balance; }
+header p { margin-top: 8px; font-size: 18px; line-height: 28px; color: var(--ink-2); }
+main { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.choice {
+  position: relative; display: flex; flex-direction: column; overflow: hidden; border-radius: 12px; background: var(--panel);
+  box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(16 24 40 / .06); transition: box-shadow .2s ease-out;
+}
+.choice:hover { box-shadow: 0 0 0 1px var(--line), 0 2px 4px rgb(16 24 40 / .08), 0 10px 24px rgb(16 24 40 / .16); }
+.picture { position: relative; border-bottom: 1px solid var(--line); }
+.picture img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; object-position: 50% 50%; }
+.demo .picture img { object-position: 0 0; }
+.length {
+  position: absolute; left: 16px; bottom: 16px; display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 8px;
+  border-radius: 999px; background: #181c23; color: #fff; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.text { flex: 1; display: flex; flex-direction: column; align-items: flex-start; padding: 24px; }
+h2 { font-size: 20px; line-height: 28px; font-weight: 600; }
+.text p { margin: 4px 0 24px; color: var(--ink-2); }
+.button {
+  margin-top: auto; min-height: 44px; padding: 10px 20px; border-radius: 8px; font-weight: 600; text-decoration: none;
+  color: var(--ink); background: var(--panel); box-shadow: inset 0 0 0 1px var(--control);
+}
+.button:hover { background: var(--hover); }
+.button.main { color: #fff; background: var(--blue); box-shadow: none; }
+.button.main:hover { background: var(--blue-hover); }
+.choice .button::after { content: ''; position: absolute; inset: 0; border-radius: 12px; }
+footer { font-size: 14px; line-height: 20px; color: var(--ink-2); }
+dialog {
+  width: min(1200px, 100vw - 32px, (100svh - 160px) * 16 / 9); max-width: none; max-height: none; margin: auto; padding: 0; border: 0;
+  border-radius: 12px; overflow: hidden; background: var(--panel); color: var(--ink); box-shadow: 0 24px 56px rgb(16 24 40 / .24);
+}
+dialog::backdrop { background: rgb(15 17 22 / .72); }
+dialog video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: #0f1116; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; padding: 12px 16px; }
+.bar .button { margin: 0; }
+button.button { border: 0; font: inherit; font-weight: 600; cursor: pointer; }
+@media (max-width: 720px) {
+  body { padding: 24px 16px; gap: 24px; }
+  h1 { margin-top: 16px; font-size: 24px; line-height: 32px; }
+  header p { font-size: 16px; line-height: 24px; }
+  main { grid-template-columns: 1fr; gap: 16px; }
+  .picture img { aspect-ratio: 5 / 2; object-position: 50% 85%; }
+  .length { left: 12px; bottom: 12px; }
+  .text { padding: 16px; }
+  .text p { margin-bottom: 16px; }
+  .choice .button { align-self: stretch; text-align: center; }
+}
+@media (prefers-reduced-motion: reduce) { .choice { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><img src="/mark.svg" width="36" height="36" alt="">EduCRM</div>
+  <h1>Nobody can read a student's phone number</h1>
+  <p>An admissions CRM that keeps student data on one PC in the office.</p>
+</header>
+<main>
+  <section class="choice">
+    <div class="picture">
+      <img src="/video.jpg" width="1200" height="675" alt="">
+      <span class="length"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.6v10.8a.8.8 0 0 0 1.2.7l8.6-5.4a.8.8 0 0 0 0-1.4L5.2 1.9A.8.8 0 0 0 4 2.6z"/></svg>2:32</span>
+    </div>
+    <div class="text">
+      <h2>See how it works</h2>
+      <p>A short film, from one leaked number to fourteen stopped attacks.</p>
+      <a class="button" id="watch" href="/video.mp4" aria-haspopup="dialog">Watch the video</a>
+    </div>
+  </section>
+  <section class="choice demo">
+    <div class="picture"><img src="/demo.jpg" width="1200" height="675" alt=""></div>
+    <div class="text">
+      <h2>Try it yourself</h2>
+      <p>Be the counsellor, the team lead or the manager. No password, and every student is made up.</p>
+      <a class="button main" href="/demo">Open the live demo</a>
+    </div>
+  </section>
+</main>
+<footer>Made for TAWG Creatology's case at the NOVA '26 AI Hackathon, IIM Bangalore. <a href="https://github.com/Rahulk644/educrm">Read the code on GitHub</a></footer>
+<dialog id="player" aria-label="How EduCRM works">
+  <video controls playsinline preload="none" poster="/video.jpg" src="/video.mp4">
+    <track kind="captions" srclang="en" label="English" src="/captions.vtt">
+  </video>
+  <div class="bar">
+    <button class="button" type="button" id="close">Close</button>
+    <a class="button main" href="/demo">Open the live demo</a>
+  </div>
+</dialog>
+<script src="/front.js"></script>
+</body>
+</html>

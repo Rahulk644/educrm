@@ -8,7 +8,8 @@ Student data stays on one PC in the office. Seven channels land on one timeline 
 </p>
 
 <p align="center">
-<a href="https://educrm-nova.vercel.app"><b>Live demo</b></a> ·
+<a href="https://educrm-nova.vercel.app/demo"><b>Live demo</b></a> ·
+<a href="https://educrm-nova.vercel.app/#video"><b>Video</b></a> ·
 <a href="docs/ARCHITECTURE.md">Architecture</a> ·
 <a href="docs/SECURITY.md">Security note</a> ·
 <a href="docs/COST.md">Cost per seat</a> ·
@@ -22,7 +23,9 @@ Made for TAWG Creatology's problem statement at the NOVA '26 AI Hackathon, IIM B
 
 ## Try it
 
-**[Open the live demo](https://educrm-nova.vercel.app).** It is a whole made-up office running in your browser tab. Pick a role and you are in. Nothing you type leaves the page, and reloading starts a fresh office.
+**[Watch the video](https://educrm-nova.vercel.app/#video)** to see how it works in two and a half minutes, or **[open the live demo](https://educrm-nova.vercel.app/demo)** and use it yourself.
+
+The demo is a whole made-up office running in your browser tab. Pick a role and you are in. Nothing you type leaves the page, and reloading starts a fresh office.
 
 If you would rather sign in, press **Sign in with a test login instead**:
 

@@ -6,7 +6,7 @@ One Node.js program on one PC in the office, with one SQLite file. No database s
 
 - **Port 4000 is for the office.** It can read students, after four checks.
 - **Port 4001 faces the internet.** It can only take things in. No address on it returns a student record.
-- **`src/core` uses nothing from Node**, so the same server code also runs in the tests and inside the [live demo](https://educrm-nova.vercel.app)'s browser tab.
+- **`src/core` uses nothing from Node**, so the same server code also runs in the tests and inside the [live demo](https://educrm-nova.vercel.app/demo)'s browser tab.
 
 ## Someone opens a student
 

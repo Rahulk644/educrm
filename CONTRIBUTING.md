@@ -28,7 +28,13 @@ Run the last two before you send a change. GitHub runs them again on every push 
 
 ## The live demo
 
-[educrm-nova.vercel.app](https://educrm-nova.vercel.app) is one file, the whole system in a browser tab. To update it, run `npm run build:one-file`, copy `dist/educrm-demo.html` next to [`deploy/live-demo/vercel.json`](deploy/live-demo/vercel.json) as `index.html`, and deploy that folder. The settings there stop the page from contacting any other site.
+[educrm-nova.vercel.app](https://educrm-nova.vercel.app) opens on a front page with two choices: the video, and the demo at [`/demo`](https://educrm-nova.vercel.app/demo). The demo is one file, the whole system in a browser tab. To update them:
+
+1. Run `npm run build:one-file`.
+2. Copy [`deploy/live-demo`](deploy/live-demo) to a folder outside this repository. Add `dist/educrm-demo.html` as `demo.html`, and the video as `video.mp4`. The video stays out of the repository because of its size.
+3. Deploy that folder.
+
+The settings in [`vercel.json`](deploy/live-demo/vercel.json) stop both pages from contacting any other site.
 
 ## Found a security problem?
 

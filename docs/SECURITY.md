@@ -6,7 +6,7 @@
 
 | How data leaks today | What EduCRM does |
 | --- | --- |
-| Logging in from home | The server goes by the address a connection really comes from, not by what it claims. Anything outside the office network, or passed on by a proxy, is refused. |
+| Logging in from home | The server goes by the address a connection really comes from, not by what it claims. Anything outside the office network, or passed on by a proxy, is refused, and the manager is told. |
 | A personal laptop or a shared password | Each approved PC holds a signing key that its browser will not give up. Every request is signed, works once and expires in two minutes. A sign-in copied to another PC does nothing. |
 | Copying numbers to a phone | Numbers and emails sit in their own table under AES-256-GCM. Screens, and the answers behind them, only ever get +91 ••••• ••210. Calls and messages go out through the office line. A number typed inside a chat is hidden too, and staff cannot send one. |
 | Exporting or copying the list | There is no export, and a list gives 50 at most. Browser spell-check and translation are off, because they can send text to the browser's maker. A counsellor who opens more than 40 students, pages past 300 or looks up more than 30 numbers in ten minutes is locked out until a team lead has asked why. |
@@ -30,4 +30,4 @@
 
 ## Check it yourself
 
-Under Manager, Security, **Start the attack** tries 14 break-ins on the running server. `npm test` runs 78 tests, and one of them searches the server's answers for real numbers. A screen that refreshes itself within a minute counts as one view in the log.
+Under Manager, Security, **Start the attack** tries 14 break-ins on the running server. `npm test` runs 94 tests, and one of them searches the server's answers for real numbers. A screen that refreshes itself within a minute counts as one view in the log.

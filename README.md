@@ -20,11 +20,11 @@ Open the first address it prints. That registers your PC, and then you pick who 
 ## Look around in three minutes
 
 1. **Counsellor, My day.** Open Aditi Sharma. Her nine days with us use all seven channels. Her father's number, which she typed in a chat, shows as `+91 ••••• ••210` and can still be called.
-2. **Student's phone**, in the black bar. Write or call as Aditi and watch it arrive on her timeline.
+2. **Student's phone**, top right. Write or call as Aditi and watch it arrive on her timeline.
 3. **Type a phone number into a reply.** It is not sent, and the manager is told.
 4. **New student.** A lead arrives, and its timeline says who got it and why.
 5. **Manager, Security, Start the attack.** Fourteen ways in, tried against the running server.
-6. **Open it from home.** The same server, on an address where it treats your PC as being on home broadband.
+6. **Open it from home.** The same server, on an address where it treats your PC as being on home broadband. Nothing loads, and the manager gets an alert.
 7. **http://localhost:4001** is what students see: an enquiry form and a web chat, both real.
 
 ## Where to find what the brief asked for
@@ -104,8 +104,8 @@ Do not run it behind Docker's default network. Docker hides each PC's address, a
 
 ## Tested
 
-- `npm test` runs 78 tests: every way in, every role, every endpoint searched for real numbers, webhooks, retries, allocation, consent and erasure, backups, and the server itself on real ports.
-- `npm run load-test -- 500 60` puts 500 counsellors on one server, each working faster than a person does. With 35,009 students and 6.75 lakh timeline events, on two 2.3 GHz cores shared with the test itself, it answered 6,020 requests in a minute and none failed. Half took under 3 ms and 95% under 10 ms. The server used a quarter of one core and 177 MB of memory.
+- `npm test` runs 94 tests: every way in, every role, every endpoint searched for real numbers, webhooks, retries, allocation, consent and erasure, backups, and the server itself on real ports.
+- `npm run load-test -- 500 60` puts 500 counsellors on one server, each working faster than a person does. With 35,009 students and 6.73 lakh timeline events, on an Apple M1 laptop that also ran the test, it answered 6,025 requests in a minute and none failed. Half took under 5 ms and 95% under 13 ms. The server used 29% of one core and 171 MB of memory. An earlier version, on two 2.3 GHz cores, gave 6,020 requests, none failed and 95% under 10 ms.
 
 ## Map of the code
 

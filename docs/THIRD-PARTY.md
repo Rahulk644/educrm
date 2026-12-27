@@ -47,8 +47,6 @@ Every licence here allows commercial use and changes. Each package keeps its own
 
 | Package | Version | Licence |
 | --- | --- | --- |
-| [@fontsource-variable/anek-devanagari](https://www.npmjs.com/package/@fontsource-variable/anek-devanagari) | 6.0.0 | OFL-1.1 |
-| [@fontsource-variable/anek-latin](https://www.npmjs.com/package/@fontsource-variable/anek-latin) | 6.0.0 | OFL-1.1 |
 | [@tabler/icons-react](https://www.npmjs.com/package/@tabler/icons-react) | 3.62.0 | MIT |
 | [react](https://www.npmjs.com/package/react) | 19.3.1 | MIT |
 | [react-dom](https://www.npmjs.com/package/react-dom) | 19.3.1 | MIT |
@@ -61,6 +59,8 @@ Every licence here allows commercial use and changes. Each package keeps its own
 
 TypeScript (Apache-2.0), Vite and its parts (MIT, with Lightning CSS under MPL-2.0), and type definitions (MIT). None of these are part of what runs.
 
-## In the video
+## In the video and the security note
 
 The voice is computer-made, with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0). It ran offline, and nothing of it is in the product.
+
+The video's captions and the security note are set in [Anek Latin](https://www.npmjs.com/package/@fontsource-variable/anek-latin) (OFL-1.1). The app itself uses the font already on each PC.

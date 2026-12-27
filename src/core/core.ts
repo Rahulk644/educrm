@@ -73,7 +73,7 @@ export const DEFAULT_SETTINGS: Settings = {
     whatsappFreeReplies: 1000,
     sms: 0.205,
     callMinute: 1,
-    platformMonthly: 512,
+    platformMonthly: 512.35, // the whole office, from docs/cost-per-seat.xlsx
   },
 };
 
@@ -104,8 +104,8 @@ export type Core = {
   /** In the demo, an address where the same server treats this PC as being at home. */
   homeUrl: string | null;
   demo: boolean;
-  /** True while the break-in checks run, so they do not raise alerts about themselves. */
-  quiet: boolean;
+  /** The throwaway accounts of a running break-in test. They raise no alerts. Everyone else still does. */
+  testers: Set<string>;
   now(): number;
   http: typeof fetch;
 };
@@ -139,7 +139,7 @@ export function createCore(options: {
     iceServers: options.iceServers ?? [],
     homeUrl: options.homeUrl ?? null,
     demo: options.demo ?? false,
-    quiet: false,
+    testers: new Set(),
     now,
     http: options.http ?? ((input, init) => fetch(input, init)),
   };

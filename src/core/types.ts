@@ -12,6 +12,16 @@ export const CHANNEL_NAME: Record<Channel, string> = {
   video: 'Video',
   walkin: 'Walk-in',
 };
+/** The same inside a sentence: "got in touch by email". */
+export const CHANNEL_HOW: Record<Channel, string> = {
+  whatsapp: 'on WhatsApp',
+  call: 'by phone',
+  sms: 'by SMS',
+  email: 'by email',
+  webchat: 'on the website',
+  video: 'by video',
+  walkin: 'in person',
+};
 
 export const STAGES = ['new', 'contacted', 'counselling', 'applied', 'offer', 'enrolled', 'lost'] as const;
 export type Stage = (typeof STAGES)[number];
@@ -129,6 +139,8 @@ export type Me = {
   demo: boolean;
   replyMinutes: number;
   firstContactMinutes: number;
+  /** Security alerts no manager has looked at yet. Always 0 for everyone else. */
+  unseenAlerts: number;
 };
 
 export type Gate = {
@@ -250,6 +262,7 @@ export type Signal =
   | { type: 'call'; id: string; studentId: string; status: string }
   | { type: 'incoming'; studentId: string; channel: Channel; name: string }
   | { type: 'video'; room: string; message: unknown }
-  | { type: 'locked'; reason: string };
+  | { type: 'locked'; reason: string }
+  | { type: 'settings' };
 
 export type ApiError = { error: string; code: string };

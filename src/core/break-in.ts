@@ -84,7 +84,7 @@ export async function runBreakIn(core: Core, guard: Guard, app: Hono<OfficeEnv>)
   const counsellor = signIn(officePc, 'counsellor');
   const list = '/api/students?limit=50';
 
-  core.quiet = true;
+  for (const id of Object.values(people)) core.testers.add(id);
   try {
     officePc.token = manager;
     const control = await officePc.send('GET', list);
@@ -169,8 +169,8 @@ export async function runBreakIn(core: Core, guard: Guard, app: Hono<OfficeEnv>)
     record('copy', 'Copy the list by hand', `Open ${pool.length} students one after another.`, locked ? `Account locked after ${opened}` : `Opened all ${opened}`, locked !== '' || pool.length <= limit, performance.now() - started);
   } finally {
     // The log keeps what happened. The throwaway accounts and PCs go.
-    core.quiet = false;
     const ids = Object.values(people);
+    for (const id of ids) core.testers.delete(id);
     db.tx(() => {
       for (const id of ids) {
         db.run(`DELETE FROM sessions WHERE user_id = ?`, id);

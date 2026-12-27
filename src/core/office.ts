@@ -11,7 +11,7 @@ import { actorOf, checkPassword, hashPassword, isOffice, raiseAlert } from './gu
 import { assign, handOver } from './allocation.ts';
 import { normaliseEmail, normalisePhone } from './mask.ts';
 import { addEvent, announce, markContacted, moveStage, setStatus, tokenise } from './timeline.ts';
-import { isChannel, listStudents, openStudent, pipeline } from './students.ts';
+import { isChannel, listStudents, openStudent, pipeline, rowsWhere } from './students.ts';
 import { gatewayHealth, myDay, report, team } from './work.ts';
 import { withdrawConsent, receive } from './gateway/receive.ts';
 import { retry, sendMessage, startCall, startVideo, videoEnded } from './gateway/send.ts';
@@ -34,7 +34,7 @@ const RELAYS = ['x-forwarded-for', 'x-real-ip', 'forwarded', 'via', 'cf-connecti
 export type OfficeOptions = {
   /** Printed on the server's own screen on first start. It registers the first PC, once. */
   setupCode?: string | null;
-  replay(id: string): Promise<void>;
+  replay(id: string): Promise<boolean>;
 };
 
 export function createOffice(core: Core, guard: Guard, options: OfficeOptions) {
@@ -68,10 +68,12 @@ export function createOffice(core: Core, guard: Guard, options: OfficeOptions) {
 
   const input = <T>(c: C) => {
     try {
-      return JSON.parse(c.get('body') || '{}') as Partial<T>;
+      const value: unknown = JSON.parse(c.get('body') || '{}');
+      if (value && typeof value === 'object') return value as Partial<T>;
     } catch {
-      throw new Refusal(400, 'json', 'That request could not be read.');
+      // Not JSON. Refused below, like anything else that cannot be read.
     }
+    throw new Refusal(400, 'json', 'That request could not be read.');
   };
   const user = (c: C) => c.get('visitor').user;
   const actor = (c: C) => actorOf(c.get('visitor'));
@@ -108,7 +110,7 @@ export function createOffice(core: Core, guard: Guard, options: OfficeOptions) {
 
   const demoAccounts = () => {
     const pick = (role: Role) => db.get<{ id: string; name: string; role: Role }>(`SELECT id, name, role FROM users WHERE role = ? ORDER BY rowid LIMIT 1`, role)!;
-    const blurb: Record<Role, string> = { counsellor: 'Sees only her own students', lead: 'Sees one team', manager: 'Sees the office, devices and logs' };
+    const blurb: Record<Role, string> = { counsellor: 'Sees only their own students', lead: 'Sees one team', manager: 'Sees the office, its PCs and the log' };
     return (['counsellor', 'lead', 'manager'] as const).map((role) => ({ ...pick(role), blurb: blurb[role] }));
   };
 
@@ -117,8 +119,10 @@ export function createOffice(core: Core, guard: Guard, options: OfficeOptions) {
     if (!label?.trim()) throw new Refusal(400, 'label', 'Give this PC a name, such as "Desk 4".');
     if (publicKey?.kty !== 'EC' || publicKey.crv !== 'P-256' || !publicKey.x || !publicKey.y) throw new Refusal(400, 'key', 'This browser could not create a key.');
     const first = Boolean(code) && setupCode !== null && code!.toUpperCase().trim() === setupCode;
-    if (code && !first) guard.refuse(c.env, 403, 'setup-code', 'That setup code is wrong or already used.');
+    if (code !== undefined && !first) guard.refuse(c.env, 403, 'setup-code', 'That setup code is wrong or already used.');
     if (db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM devices WHERE status = 'pending'`)!.n >= 20) throw new Refusal(429, 'pending', 'Too many PCs are waiting for approval. Ask a manager to clear the list.');
+    // The same browser asking again takes the place of its earlier request, so the manager's list shows each PC once.
+    db.run(`DELETE FROM devices WHERE id = ? AND status = 'pending'`, c.req.header('x-device') ?? '');
     const id = newId('dev');
     const pairCode = first ? null : spokenCode();
     const { kty, crv, x, y } = publicKey;
@@ -128,7 +132,7 @@ export function createOffice(core: Core, guard: Guard, options: OfficeOptions) {
     );
     if (first) setupCode = null;
     log.write({ action: first ? 'device.setup' : 'device.request', actor: { userId: null, name: null, deviceId: id, device: label.trim().slice(0, 40), ip: c.env.ip } });
-    core.bus.publish({ type: 'alert', title: `${label.trim().slice(0, 40)} wants to be registered` });
+    if (!first) raiseAlert(core, 'device', `${label.trim().slice(0, 40)} asks to be registered`, 'Approve it under Registered PCs if its screen shows the same code.');
     return c.json({ id, pairCode });
   });
 
@@ -179,6 +183,7 @@ export function createOffice(core: Core, guard: Guard, options: OfficeOptions) {
       demo: core.demo,
       replyMinutes: core.settings.replyMinutes,
       firstContactMinutes: core.settings.firstContactMinutes,
+      unseenAlerts: me.role === 'manager' ? db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM alerts WHERE seen = 0`)!.n : 0,
     } satisfies Me);
   });
 
@@ -269,21 +274,27 @@ export function createOffice(core: Core, guard: Guard, options: OfficeOptions) {
     });
     log.write({ action: 'student.add', actor: actor(c), studentId: got.studentId, detail: { here: form.here === true } });
     const owner = db.get<{ name: string }>(`SELECT u.name FROM students s JOIN users u ON u.id = s.owner_id WHERE s.id = ?`, got.studentId);
-    return c.json({ id: got.studentId, isNew: got.isNew, token: form.here ? token : null, owner: owner?.name ?? null });
+    const canOpen = rowsWhere(core, user(c), 's.id = ?', [got.studentId], 's.id', 1).length > 0;
+    return c.json({ id: got.studentId, isNew: got.isNew, token: form.here ? token : null, owner: owner?.name ?? null, canOpen });
   });
+
+  /** A time to follow up, or null for none. */
+  const isTime = (value: unknown) => value === null || (typeof value === 'number' && Number.isFinite(value));
 
   app.patch('/api/students/:id', (c) => {
     const found = student(c);
     const change = input<{ name: string; programme: string | null; city: string | null; language: string | null; followUpAt: number | null; followUpNote: string | null }>(c);
     const columns = { name: 'name', programme: 'programme', city: 'city', language: 'language', followUpAt: 'follow_up_at', followUpNote: 'follow_up_note' } as const;
+    const changed = (Object.keys(columns) as (keyof typeof columns)[]).filter((key) => change[key] !== undefined);
+    if (!changed.length) throw new Refusal(400, 'empty', 'Nothing was changed.');
     db.tx(() => {
-      for (const [key, column] of Object.entries(columns)) {
-        const value = change[key as keyof typeof columns];
-        if (value === undefined) continue;
-        if (key === 'name' && !String(value).trim()) throw new Refusal(400, 'name', 'A student needs a name.');
-        db.run(`UPDATE students SET ${column} = ? WHERE id = ?`, typeof value === 'string' ? tokenise(core, found.id, value.trim().slice(0, 300)) || null : value, found.id);
+      for (const key of changed) {
+        const value = change[key]!;
+        if (key === 'followUpAt' ? !isTime(value) : value !== null && typeof value !== 'string') throw new Refusal(400, 'value', 'That cannot be saved. Pick another value.');
+        if (key === 'name' && !String(value ?? '').trim()) throw new Refusal(400, 'name', 'A student needs a name.');
+        db.run(`UPDATE students SET ${columns[key]} = ? WHERE id = ?`, typeof value === 'string' ? tokenise(core, found.id, value.trim().slice(0, 300)) || null : value, found.id);
       }
-      log.write({ action: 'student.edit', actor: actor(c), studentId: found.id, detail: { fields: Object.keys(change) } });
+      log.write({ action: 'student.edit', actor: actor(c), studentId: found.id, detail: { fields: changed } });
     });
     announce(core, found.id);
     return c.json({ ok: true });
@@ -331,6 +342,7 @@ export function createOffice(core: Core, guard: Guard, options: OfficeOptions) {
     const { outcome, note, followUpAt } = input<{ outcome: string; note: string; followUpAt: number | null }>(c);
     const call = found.events.find((e) => e.id === c.req.param('event') && e.kind === 'call');
     if (!call) throw new Refusal(404, 'missing', 'That call is not on this timeline.');
+    if (followUpAt !== undefined && !isTime(followUpAt)) throw new Refusal(400, 'value', 'Pick a day and time to follow up.');
     db.tx(() => {
       setStatus(core, call.id, call.status ?? 'completed', { outcome: outcome?.slice(0, 40) });
       if (note?.trim()) addEvent(core, { studentId: found.id, channel: null, direction: 'internal', kind: 'note', text: note.trim().slice(0, 4000), userId: user(c).id });
@@ -394,7 +406,8 @@ export function createOffice(core: Core, guard: Guard, options: OfficeOptions) {
   app.get('/api/queue', (c) => {
     const queue = myDay(core, user(c));
     listed(c, queue.map((item) => item.student));
-    return show(c, 'My day', 'students.list', queue, { detail: { screen: 'My day' } });
+    const screen = user(c).role === 'counsellor' ? 'My day' : 'Who is waiting';
+    return show(c, screen, 'students.list', queue, { detail: { screen } });
   });
   app.get('/api/pipeline', (c) => {
     const board = pipeline(core, user(c), { programme: c.req.query('programme'), owner: c.req.query('owner') });
@@ -419,11 +432,18 @@ export function createOffice(core: Core, guard: Guard, options: OfficeOptions) {
   };
   app.post('/api/team/:id', only('lead', 'manager'), (c) => {
     const person = colleague(c);
-    const change = input<{ available: boolean; unlock: boolean; capacity: number }>(c);
-    if (change.available !== undefined) db.run(`UPDATE users SET available = ? WHERE id = ?`, change.available ? 1 : 0, person.id);
-    if (change.capacity) db.run(`UPDATE users SET capacity = ? WHERE id = ?`, Math.min(Math.max(Math.round(change.capacity), 5), 500), person.id);
-    if (change.unlock) db.run(`UPDATE users SET locked = NULL WHERE id = ?`, person.id);
-    log.write({ action: change.unlock ? 'account.unlocked' : 'team.change', actor: actor(c), detail: { person: person.name, ...change } });
+    const { available, unlock, capacity } = input<{ available: boolean; unlock: boolean; capacity: number }>(c);
+    const places = capacity === undefined ? undefined : Math.min(Math.max(Math.round(capacity), 5), 500);
+    if (places !== undefined && !Number.isFinite(places)) throw new Refusal(400, 'capacity', 'Say how many students they can take, from 5 to 500.');
+    // The log gets only what was really done, so nobody can write another name or story into it.
+    const done = { ...(available === undefined ? {} : { available: available === true }), ...(places === undefined ? {} : { capacity: places }), ...(unlock === true ? { unlock } : {}) };
+    if (!Object.keys(done).length) throw new Refusal(400, 'empty', 'Nothing was changed.');
+    db.tx(() => {
+      if (available !== undefined) db.run(`UPDATE users SET available = ? WHERE id = ?`, available === true ? 1 : 0, person.id);
+      if (places !== undefined) db.run(`UPDATE users SET capacity = ? WHERE id = ?`, places, person.id);
+      if (unlock === true) db.run(`UPDATE users SET locked = NULL WHERE id = ?`, person.id);
+      log.write({ action: unlock === true ? 'account.unlocked' : 'team.change', actor: actor(c), detail: { ...done, person: person.name } });
+    });
     core.bus.publish({ type: 'queue' }, { teamId: person.team_id });
     return c.json({ ok: true });
   });
@@ -436,14 +456,14 @@ export function createOffice(core: Core, guard: Guard, options: OfficeOptions) {
   });
   app.post('/api/people/:id/left', only('manager'), (c) => {
     const person = colleague(c);
-    const moved = db.tx(() => {
+    const handed = db.tx(() => {
       db.run(`UPDATE users SET left_at = ?, available = 0, password = NULL, locked = 'This account is closed.' WHERE id = ?`, core.now(), person.id);
       guard.signOutEverywhere(person.id);
       log.write({ action: 'team.change', actor: actor(c), detail: { person: person.name, left: true } });
       return handOver(core, person, user(c).id);
     });
     core.bus.publish({ type: 'queue' }, { everyone: true });
-    return c.json({ moved });
+    return c.json(handed);
   });
   const firstPassword = (password = '') => {
     if (password.length < 12) throw new Refusal(400, 'password', 'Give them a first password of at least 12 characters.');
@@ -538,7 +558,8 @@ export function createOffice(core: Core, guard: Guard, options: OfficeOptions) {
     const { action } = input<{ action: string }>(c);
     if (!device) throw new Refusal(404, 'missing', 'That PC is not on the list.');
     if (action === 'approve') {
-      db.run(`UPDATE devices SET status = 'active', pair_code = NULL, approved_by = ?, approved_at = ? WHERE id = ? AND status = 'pending'`, user(c).name, core.now(), device.id);
+      if (device.status !== 'pending') throw new Refusal(409, 'state', 'That PC is not waiting for approval.');
+      db.run(`UPDATE devices SET status = 'active', pair_code = NULL, approved_by = ?, approved_at = ? WHERE id = ?`, user(c).name, core.now(), device.id);
     } else if (action === 'remove') {
       if (device.id === c.get('device').id) throw new Refusal(409, 'self', 'You are using this PC. Remove it from another one.');
       db.run(`UPDATE devices SET status = 'revoked', pair_code = NULL WHERE id = ?`, device.id);
@@ -559,9 +580,8 @@ export function createOffice(core: Core, guard: Guard, options: OfficeOptions) {
   app.post('/api/gateway/:id/again', only('manager'), async (c) => {
     const row = db.get<{ id: string; direction: string; event_id: string | null; attempts: number }>(`SELECT id, direction, event_id, attempts FROM gateway_log WHERE id = ? AND ok = 0`, c.req.param('id'));
     if (!row) throw new Refusal(404, 'missing', 'That one already went through.');
-    if (row.direction === 'in') await options.replay(row.id);
-    else if (row.event_id) await retry(core, { id: row.id, event_id: row.event_id, attempts: 0 });
-    return c.json({ ok: true });
+    const went = row.direction === 'in' ? await options.replay(row.id) : row.event_id !== null && (await retry(core, { id: row.id, event_id: row.event_id, attempts: 0 }));
+    return c.json({ ok: went });
   });
   app.get('/api/allocation', only('lead', 'manager'), (c) => {
     const { matchProgramme, matchLanguage, firstContactMinutes, replyMinutes, autoReassign } = core.settings;
@@ -569,16 +589,20 @@ export function createOffice(core: Core, guard: Guard, options: OfficeOptions) {
   });
   app.post('/api/allocation', only('manager'), (c) => {
     const change = input<AllocationSettings>(c);
-    const minutes = (value: number | undefined, now: number) => (value === undefined ? now : Math.min(Math.max(Math.round(value), 1), 24 * 60));
+    const minutes = (value: unknown, now: number) => (typeof value === 'number' && Number.isFinite(value) ? Math.min(Math.max(Math.round(value), 1), 24 * 60) : now);
+    const rule = (value: unknown, now: boolean) => (typeof value === 'boolean' ? value : now);
     const next = {
-      matchProgramme: change.matchProgramme ?? core.settings.matchProgramme,
-      matchLanguage: change.matchLanguage ?? core.settings.matchLanguage,
-      autoReassign: change.autoReassign ?? core.settings.autoReassign,
+      matchProgramme: rule(change.matchProgramme, core.settings.matchProgramme),
+      matchLanguage: rule(change.matchLanguage, core.settings.matchLanguage),
+      autoReassign: rule(change.autoReassign, core.settings.autoReassign),
       firstContactMinutes: minutes(change.firstContactMinutes, core.settings.firstContactMinutes),
       replyMinutes: minutes(change.replyMinutes, core.settings.replyMinutes),
     };
     saveSettings(core, next);
     log.write({ action: 'settings.change', actor: actor(c), detail: next });
+    // Everyone signed in works to these times, so their screens take them over at once.
+    core.bus.publish({ type: 'settings' }, { everyone: true });
+    core.bus.publish({ type: 'queue' }, { everyone: true });
     return c.json({ ok: true });
   });
 

@@ -66,7 +66,7 @@ export async function seed(core: Core, { students = 420 } = {}) {
 
     // ---------- Registered PCs ----------
     const counsellors = STAFF.filter((p) => p.role === 'counsellor');
-    const pcs = STAFF.map((person, i) => ({ id: newId('dev'), label: person.role === 'manager' ? 'Manager office' : `Desk ${i < 9 ? '0' : ''}${i + 1}`, person }));
+    const pcs = STAFF.map((person, i) => ({ id: newId('dev'), label: person.role === 'manager' ? 'Admissions office' : `Desk ${i < 9 ? '0' : ''}${i + 1}`, person }));
     for (const pc of pcs) {
       db.run(
         `INSERT INTO devices (id, label, public_key, status, requested_at, approved_by, approved_at, last_seen_at, last_ip, last_user) VALUES (?, ?, ?, 'active', ?, 'Seed', ?, ?, ?, ?)`,

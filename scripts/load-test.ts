@@ -4,7 +4,7 @@
 
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { cpus, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createCore } from '../src/core/core.ts';
@@ -21,6 +21,9 @@ const port = 4600;
 
 type Pc = { id: string; key: CryptoKey; token: string; students: string[] };
 const folder = mkdtempSync(join(tmpdir(), 'educrm-load-'));
+// Whatever goes wrong, neither the server nor its data stays behind.
+process.on('exit', () => rmSync(folder, { recursive: true, force: true, maxRetries: 3 }));
+process.on('SIGINT', () => process.exit(130));
 const master = randomBytes(32);
 writeFileSync(join(folder, 'master.key'), master.toString('hex'));
 
@@ -45,9 +48,17 @@ const count = (table: string) => db.get<{ n: number }>(`SELECT COUNT(*) AS n FRO
 const size = { students: count('students'), events: count('events') };
 db.close();
 
-const server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'src/server/index.ts', '--demo'], {
-  env: { ...process.env, EDUCRM_DATA: folder, OFFICE_PORT: String(port), GATEWAY_PORT: String(port + 1), HOME_PORT: String(port + 2) }, stdio: ['ignore', 'ignore', 'inherit'],
+// The server reports on itself twice a second, so this runs the same on Linux, macOS and Windows.
+const report = 'data:text/javascript,setInterval(()=>process.send({cpu:process.cpuUsage(),rss:process.memoryUsage.rss()}),500).unref()';
+const server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--import', report, 'src/server/index.ts', '--demo'], {
+  env: { ...process.env, EDUCRM_DATA: folder, OFFICE_PORT: String(port), GATEWAY_PORT: String(port + 1), HOME_PORT: String(port + 2) }, stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
 });
+const used = { cpuMs: 0, peakMb: 0 };
+server.on('message', (now: { cpu: NodeJS.CpuUsage; rss: number }) => {
+  used.cpuMs = (now.cpu.user + now.cpu.system) / 1000;
+  used.peakMb = Math.max(used.peakMb, now.rss / 1024 / 1024);
+});
+process.prependListener('exit', () => server.kill());
 const base = `http://127.0.0.1:${port}`;
 for (let i = 0; i < 100; i += 1) {
   if (await fetch(`${base}/api/gate`).then(() => true, () => false)) break;
@@ -70,17 +81,9 @@ async function send(pc: Pc, name: string, method: string, path: string, body = '
   return response;
 }
 
-const cpuTicks = () => {
-  const fields = readFileSync(`/proc/${server.pid}/stat`, 'utf8').split(') ')[1]!.split(' ');
-  return Number(fields[11]) + Number(fields[12]);
-};
-const memory = () => Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${server.pid}/status`, 'utf8'))![1]) / 1024;
-
 const one = <T>(list: T[]) => list[Math.floor(Math.random() * list.length)]!;
 const stopAt = Date.now() + seconds * 1000;
-const begun = { ticks: cpuTicks(), at: Date.now() };
-let peak = 0;
-const sampler = setInterval(() => (peak = Math.max(peak, memory())), 500);
+const begun = { cpuMs: used.cpuMs, at: Date.now() };
 const feeds = new AbortController();
 
 await Promise.all(pcs.map(async (pc) => {
@@ -99,8 +102,7 @@ await Promise.all(pcs.map(async (pc) => {
     await new Promise((done) => setTimeout(done, pauseMs * (0.4 + 1.2 * Math.random())));
   }
 }));
-const spent = { cpu: ((cpuTicks() - begun.ticks) / 100 / ((Date.now() - begun.at) / 1000)) * 100 };
-clearInterval(sampler);
+const share = ((used.cpuMs - begun.cpuMs) / (Date.now() - begun.at)) * 100;
 feeds.abort();
 
 const at = (list: number[], p: number) => list.sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * p))]!;
@@ -108,9 +110,8 @@ const all = [...times.values()].flat();
 console.log(`\n${seats} counsellors, ${size.students.toLocaleString('en-IN')} students, ${size.events.toLocaleString('en-IN')} timeline events, ${seconds} s`);
 console.log(`Machine: ${cpus().length} x ${cpus()[0]?.model}, client and server on the same machine\n`);
 console.table(Object.fromEntries([...times, ['everything', all] as const].map(([name, list]) => [name, { requests: list.length, 'typical ms': +at(list, 0.5).toFixed(1), '95% under ms': +at(list, 0.95).toFixed(1), '99% under ms': +at(list, 0.99).toFixed(1) }])));
-console.log(`Failed: ${failed}   Requests a second: ${(all.length / seconds).toFixed(1)}   Server: ${spent.cpu.toFixed(0)}% of one core, ${peak.toFixed(0)} MB memory at most`);
+console.log(`Failed: ${failed}   Requests a second: ${(all.length / seconds).toFixed(1)}   Server: ${share.toFixed(0)}% of one core, ${used.peakMb.toFixed(0)} MB memory at most`);
 server.kill('SIGTERM');
 await new Promise((done) => server.once('exit', done));
 console.log(`Database after the run: ${(statSync(join(folder, 'educrm.db')).size / 1024 / 1024).toFixed(0)} MB`);
-rmSync(folder, { recursive: true, force: true });
 process.exit(0);

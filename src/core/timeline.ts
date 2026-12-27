@@ -103,6 +103,9 @@ export function moveStage(core: Core, studentId: string, to: Stage, userId: stri
   const step = to === 'lost' ? student.furthest : Math.max(student.furthest, STAGES.indexOf(to));
   core.db.tx(() => {
     core.db.run(`UPDATE students SET stage = ?, stage_at = ?, furthest = ?, lost_reason = ? WHERE id = ?`, to, core.now(), step, to === 'lost' ? (reason ?? null) : null, studentId);
+    // The chase is over, so what was planned for it goes. A follow-up set after this still counts, and so does a new message.
+    if (to === 'lost' || to === 'enrolled') core.db.run(`UPDATE students SET follow_up_at = NULL, follow_up_note = NULL WHERE id = ?`, studentId);
+    if (to === 'lost') core.db.run(`UPDATE students SET waiting_since = NULL, first_due_at = NULL WHERE id = ?`, studentId);
     addEvent(core, { studentId, channel: null, direction: 'internal', kind: 'stage', userId, meta: { from: student.stage, to, ...(reason ? { reason } : {}) } });
   });
 }

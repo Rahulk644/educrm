@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { openDb } from '../src/server/sqlite.ts';
 import type { Settings } from '../src/core/core.ts';
 import { createCore } from '../src/core/core.ts';
-import { proofText } from '../src/core/proof.ts';
+import { asRead, proofText } from '../src/core/proof.ts';
 import { start } from '../src/core/start.ts';
 import { createSimulator, demoProviders } from '../src/core/demo/simulator.ts';
 import { demoPhone, seed } from '../src/core/demo/seed.ts';
@@ -58,7 +58,7 @@ export class Pc {
   }
   async proof(method: string, path: string, body = '', time = this.#o.core.now()) {
     const nonce = randomToken(12);
-    const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, this.#keys.privateKey, new TextEncoder().encode(proofText(method, path, String(time), nonce, body)));
+    const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, this.#keys.privateKey, new TextEncoder().encode(proofText(method, asRead(path), String(time), nonce, body)));
     return { 'x-device': this.id, 'x-proof': `${time}.${nonce}.${Buffer.from(signature).toString('base64')}`, authorization: `Bearer ${this.token}` };
   }
   async raw(method: string, path: string, body: string | undefined, headers: Record<string, string>) {

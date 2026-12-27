@@ -81,17 +81,20 @@ export function reassignOverdue(core: Core) {
   return moved;
 }
 
-/** Someone leaves: their open students go to colleagues at once. Any that nobody has room for show as "Nobody yet". */
+/** Someone leaves: their open students go to colleagues at once. Any that nobody has room for (`left`) show as "Nobody yet". */
 export function handOver(core: Core, person: { id: string; name: string }, byUserId: string) {
   const open = core.db.all<{ id: string; programme: string | null; language: string | null }>(
     `SELECT id, programme, language FROM students WHERE owner_id = ? AND stage NOT IN ('enrolled', 'lost') AND consent != 'withdrawn' AND erased_at IS NULL`, person.id,
   );
+  let moved = 0;
   for (const student of open) {
     const pick = pickCounsellor(core, student, person.id);
-    if (pick) assign(core, student.id, pick.person.id, byUserId, `${person.name.split(' ')[0]} has left. ${pick.person.name.split(' ')[0]} ${pick.reason}`);
-    else core.db.run(`UPDATE students SET owner_id = NULL WHERE id = ?`, student.id);
+    if (pick) {
+      assign(core, student.id, pick.person.id, byUserId, `${person.name.split(' ')[0]} has left. ${pick.person.name.split(' ')[0]} ${pick.reason}`);
+      moved += 1;
+    } else core.db.run(`UPDATE students SET owner_id = NULL WHERE id = ?`, student.id);
   }
-  return open.length;
+  return { moved, left: open.length - moved };
 }
 
 /** Leads that arrived when everyone was full or away. */

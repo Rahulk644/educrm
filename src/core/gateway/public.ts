@@ -7,7 +7,7 @@ import type { Channel } from '../types.ts';
 import type { Core } from '../core.ts';
 import { DAY, MINUTE, Refusal } from '../core.ts';
 import type { Facts, Guard } from '../guard.ts';
-import { inNetwork } from '../guard.ts';
+import { inNetwork, raiseAlert } from '../guard.ts';
 import { SYSTEM } from '../access-log.ts';
 import { normaliseEmail, normalisePhone } from '../mask.ts';
 import { TOKEN } from '../timeline.ts';
@@ -64,10 +64,24 @@ export function createPublicGateway(core: Core, guard: Guard) {
         `INSERT INTO gateway_log (id, at, channel, direction, ok, ms, reason, payload) VALUES (?, ?, ?, 'in', 0, ?, ?, ?)`,
         id, core.now(), channel, performance.now() - started, error instanceof Error ? error.message : String(error), core.vault.sealText(raw, id),
       );
-      core.bus.publish({ type: 'alert', title: 'A message could not be read' });
+      if (!core.db.get(`SELECT 1 FROM alerts WHERE kind = 'gateway' AND seen = 0`)) raiseAlert(core, 'gateway', 'A message could not be saved', 'It is kept, encrypted, under Gateway. Try it again from there.');
       return null;
     }
   };
+
+  /** One way to read each channel, so a parked message is read again exactly as it was the first time. */
+  const read: Record<Exclude<Channel, 'whatsapp' | 'video' | 'walkin'>, (raw: string) => Inbound | null> = {
+    call: (raw) => exotel.parseInboundCall(JSON.parse(raw) as exotel.Fields),
+    sms: (raw) => exotel.parseSms(JSON.parse(raw) as exotel.Fields),
+    email: email.parse,
+    webchat: (raw) => JSON.parse(raw) as Inbound,
+  };
+  const takeOne = (channel: keyof typeof read, raw: string) =>
+    take(channel, raw, () => {
+      const inbound = read[channel](raw);
+      return inbound && receive(core, inbound);
+    });
+  const fromWebsite = (inbound: Omit<Inbound, 'channel' | 'at'>) => takeOne('webchat', JSON.stringify({ ...inbound, channel: 'webchat', at: core.now() } satisfies Inbound));
 
   const forged = (c: Context<PublicEnv>, channel: Channel) => guard.refuse(c.env, 401, 'forged', 'Signature does not match.', {}, { channel });
 
@@ -118,11 +132,7 @@ export function createPublicGateway(core: Core, guard: Guard) {
     return c.json({ ok: true });
   });
   app.on(['GET', 'POST'], '/gw/voice/:secret/inbound', async (c) => {
-    const data = await fields(c);
-    await take('call', JSON.stringify(data), () => {
-      const call = exotel.parseInboundCall(data);
-      return call && receive(core, call);
-    });
+    await takeOne('call', JSON.stringify(await fields(c)));
     return c.text('OK');
   });
   // Exotel's Connect applet asks this address which phone to ring.
@@ -132,11 +142,7 @@ export function createPublicGateway(core: Core, guard: Guard) {
     return c.json({ fetch_after_attempt: false, destination: { numbers: desk ? [desk] : [] } });
   });
   app.on(['GET', 'POST'], '/gw/sms/:secret/inbound', async (c) => {
-    const data = await fields(c);
-    await take('sms', JSON.stringify(data), () => {
-      const sms = exotel.parseSms(data);
-      return sms && receive(core, sms);
-    });
+    await takeOne('sms', JSON.stringify(await fields(c)));
     return c.text('OK');
   });
   app.on(['GET', 'POST'], '/gw/sms/:secret/status', async (c) => {
@@ -149,11 +155,7 @@ export function createPublicGateway(core: Core, guard: Guard) {
 
   app.post('/gw/email/:secret', async (c) => {
     if (!same(c.req.param('secret'), providers.mailbox.webhookSecret)) return forged(c, 'email');
-    const raw = await c.req.text();
-    await take('email', raw, () => {
-      const mail = email.parse(raw);
-      return mail && receive(core, mail);
-    });
+    await takeOne('email', await c.req.text());
     return c.json({ ok: true });
   });
 
@@ -192,7 +194,7 @@ export function createPublicGateway(core: Core, guard: Guard) {
     limit(c, 'enquiry', 10);
     const { inbound, isBot } = await readForm(c);
     // The "website" field is hidden from people. Only a form-filling bot completes it, and it gets a polite nothing.
-    if (!isBot) await take('webchat', JSON.stringify(inbound), () => receive(core, { ...inbound, channel: 'webchat', kind: 'form' }));
+    if (!isBot) await fromWebsite({ ...inbound, kind: 'form' });
     return c.json({ ok: true });
   });
 
@@ -200,7 +202,7 @@ export function createPublicGateway(core: Core, guard: Guard) {
     limit(c, 'chat', 10);
     const { inbound } = await readForm(c);
     const startedAt = core.now();
-    const got = await take('webchat', JSON.stringify(inbound), () => receive(core, { ...inbound, channel: 'webchat', kind: inbound.text ? 'message' : 'form' }));
+    const got = await fromWebsite({ ...inbound, kind: inbound.text ? 'message' : 'form' });
     if (!got) throw new Refusal(409, 'chat', 'The chat could not start. Please try again.');
     const token = randomToken(24);
     core.db.run(`INSERT INTO chats (token_hash, student_id, created_at) VALUES (?, ?, ?)`, sha256Hex(token), got.studentId, startedAt);
@@ -218,7 +220,7 @@ export function createPublicGateway(core: Core, guard: Guard) {
     const chat = chatOf(c);
     const { text } = (await c.req.json().catch(() => ({}))) as { text?: string };
     if (!text?.trim()) throw new Refusal(400, 'empty', 'Write a message first.');
-    await take('webchat', text, () => receive(core, { channel: 'webchat', kind: 'message', studentId: chat.student_id, text: text.trim() }));
+    await fromWebsite({ kind: 'message', studentId: chat.student_id, text: text.trim() });
     return c.json({ ok: true });
   });
 
@@ -287,18 +289,19 @@ export function createPublicGateway(core: Core, guard: Guard) {
 
   app.get('/gw/health', (c) => c.json({ ok: true }));
 
-  /** Puts a parked message through again. Called from the office side by a manager. */
+  /** Puts a parked message through again and says whether it was saved. Called from the office side by a manager. */
   const replay = async (id: string) => {
     const row = core.db.get<{ channel: Channel; payload: string | null }>(`SELECT channel, payload FROM gateway_log WHERE id = ? AND ok = 0 AND direction = 'in'`, id);
     if (!row?.payload) throw new Refusal(404, 'missing', 'There is nothing to replay.');
     const raw = core.vault.openText(row.payload, id);
-    core.db.run(`DELETE FROM gateway_log WHERE id = ?`, id);
+    const started = core.now();
     if (row.channel === 'whatsapp') await receiveWhatsApp(raw);
-    else if (row.channel === 'email') await take('email', raw, () => { const mail = email.parse(raw); return mail && receive(core, mail); });
-    else if (row.channel === 'sms') await take('sms', raw, () => { const sms = exotel.parseSms(JSON.parse(raw)); return sms && receive(core, sms); });
-    else if (row.channel === 'call') await take('call', raw, () => { const call = exotel.parseInboundCall(JSON.parse(raw)); return call && receive(core, call); });
+    else await takeOne(row.channel as keyof typeof read, raw);
+    // Only now does the old line go. If it failed again, takeOne() has parked it afresh.
+    core.db.run(`DELETE FROM gateway_log WHERE id = ?`, id);
     core.log.write({ action: 'gateway.replay', actor: SYSTEM, detail: { channel: row.channel } });
+    return !core.db.get(`SELECT 1 FROM gateway_log WHERE ok = 0 AND direction = 'in' AND channel = ? AND at >= ?`, row.channel, started);
   };
 
-  return { app, replay, take };
+  return { app, replay, takeOne };
 }

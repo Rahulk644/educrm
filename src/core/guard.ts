@@ -86,8 +86,19 @@ export class Guard {
       this.#noted.set(key, now);
       const actor: Actor = { userId: null, name: null, deviceId: null, device: null, ...who, ip: facts.ip };
       this.#core.log.write({ action: `blocked.${code}`, actor, ok: false, detail: facts.check ? { ...detail, check: true } : detail });
+      if (code === 'network' && !facts.check) this.#tellOutside(facts);
     }
     throw new Refusal(status, code, message);
+  }
+
+  /** The server lives on the office network, so any try from outside is worth a look. Once an hour per address is enough. */
+  #tellOutside(facts: Facts) {
+    const detail = `Blocked. The address was ${facts.ip}.`;
+    const told = this.#core.db.get<{ all: number; same: number }>(
+      `SELECT COUNT(*) AS "all", COALESCE(SUM(detail = ?), 0) AS same FROM alerts WHERE kind = 'network' AND at > ?`, detail, this.#core.now() - HOUR,
+    )!;
+    if (told.same || told.all >= 5) return;
+    raiseAlert(this.#core, 'network', `Someone tried to open EduCRM ${facts.relayed ? 'through a proxy or tunnel' : 'from outside the office'}`, detail);
   }
 
   checkNetwork(facts: Facts, path: string) {
@@ -242,7 +253,7 @@ export const actorOf = (visitor: Visitor): Actor => ({
 });
 
 export function raiseAlert(core: Core, kind: string, title: string, detail: string, userId: string | null = null) {
-  if (core.quiet) return;
+  if (userId && core.testers.has(userId)) return;
   core.db.run(`INSERT INTO alerts (id, at, kind, title, detail, user_id) VALUES (?, ?, ?, ?, ?, ?)`, `alr_${randomToken(8)}`, core.now(), kind, title, detail, userId);
   core.bus.publish({ type: 'alert', title });
 }

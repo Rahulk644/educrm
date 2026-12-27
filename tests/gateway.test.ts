@@ -236,6 +236,22 @@ describe('what goes out follows the rules of each channel', () => {
     assert.match(event.meta, /not on WhatsApp/);
   });
 
+  test('a failed message is not sent later to someone who has asked us to stop', async () => {
+    const phone = demoPhone(70031);
+    await sms('inbound', { SmsSid: 'sms-stop-1', From: phone, Body: 'Is there a hostel?' });
+    const id = byPhone(phone)[0]!;
+    const real = o.core.http;
+    o.core.http = async () => { throw new Error('line dropped'); };
+    const { body } = await kavita.post<{ id: string }>(`/api/students/${id}/messages`, { channel: 'sms', templateId: 'follow_up' });
+    o.core.http = real;
+    const failed = o.db.get<{ id: string }>(`SELECT id FROM gateway_log WHERE event_id = ? AND ok = 0`, body.id)!;
+    await kavita.post(`/api/students/${id}/consent`, { action: 'withdraw' });
+    assert.deepEqual((await kavita.post(`/api/gateway/${failed.id}/again`)).body, { ok: false });
+    const event = o.db.get<{ status: string; meta: string }>(`SELECT status, meta FROM events WHERE id = ?`, body.id)!;
+    assert.equal(event.status, 'failed');
+    assert.match(event.meta, /asked us to stop/);
+  });
+
   test('a message that cannot be read is parked, encrypted, and can be replayed', async () => {
     const phone = demoPhone(70007);
     o.db.exec(`CREATE TRIGGER broken BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'disk full'); END`);
@@ -244,8 +260,27 @@ describe('what goes out follows the rules of each channel', () => {
     const parked = o.db.get<{ id: string; payload: string }>(`SELECT id, payload FROM gateway_log WHERE ok = 0 AND direction = 'in'`)!;
     assert.ok(!parked.payload.includes('Secret'));
     assert.equal(byPhone(phone).length, 0);
-    await kavita.post(`/api/gateway/${parked.id}/again`);
+    assert.deepEqual((await kavita.post(`/api/gateway/${parked.id}/again`)).body, { ok: true });
     assert.equal(byPhone(phone).length, 1);
+  });
+
+  test('a website form or an email that could not be saved also comes back with "Try again"', async () => {
+    const phone = demoPhone(70021);
+    const address = 'parked.mail@example.com';
+    o.db.exec(`CREATE TRIGGER broken BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'disk full'); END`);
+    await post('/gw/enquiry', JSON.stringify({ name: 'Parked Form', phone, programme: 'BBA', message: 'Is the hostel full?', consent: true }), json);
+    await post(`/gw/email/${o.core.providers.mailbox.webhookSecret}`, JSON.stringify({ FromFull: { Email: address, Name: 'Parked Mail' }, Subject: 'Fees', TextBody: 'What is the fee?', MessageID: 'mail-parked' }), json);
+    const rows = () => o.db.all<{ id: string }>(`SELECT id FROM gateway_log WHERE ok = 0 AND direction = 'in'`);
+    assert.equal(rows().length, 2);
+    // Trying again while the fault is still there loses nothing.
+    for (const { id } of rows()) assert.deepEqual((await kavita.post(`/api/gateway/${id}/again`)).body, { ok: false });
+    assert.equal(rows().length, 2);
+    o.db.exec('DROP TRIGGER broken');
+    for (const { id } of rows()) await kavita.post(`/api/gateway/${id}/again`);
+    assert.equal(rows().length, 0);
+    const named = (name: string) => o.db.get<{ programme: string | null }>(`SELECT programme FROM students WHERE name = ?`, name);
+    assert.equal(named('Parked Form')?.programme, 'BBA');
+    assert.ok(named('Parked Mail'));
   });
 });
 

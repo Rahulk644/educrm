@@ -106,7 +106,7 @@ const servers = [
 if (demo) servers.push(serve({ fetch: (request) => officeSide.fetch(request, { ip: '49.36.112.8' }), port: ports.home, hostname: '127.0.0.1' }));
 
 const stopping = new AbortController();
-if (env.IMAP_HOST && !core.providers.simulated.includes('email')) void watchMailbox(core, gateway.take, stopping.signal);
+if (env.IMAP_HOST && !core.providers.simulated.includes('email')) void watchMailbox(gateway.takeOne, stopping.signal);
 
 const backupDir = env.BACKUP_DIR || join(dataDir, 'backups');
 const nightly = () => {

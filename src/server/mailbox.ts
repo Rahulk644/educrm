@@ -1,12 +1,9 @@
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
 import { createTransport } from 'nodemailer';
-import type { Core, Mailbox } from '../core/core.ts';
+import type { Mailbox } from '../core/core.ts';
 import { MINUTE } from '../core/core.ts';
-import { newText } from '../core/gateway/email.ts';
-import type { Received } from '../core/gateway/receive.ts';
-import { receive } from '../core/gateway/receive.ts';
-import type { Channel } from '../core/types.ts';
+import type { Mail } from '../core/gateway/email.ts';
 import { randomToken } from '../core/vault.ts';
 
 const { env } = process;
@@ -25,13 +22,13 @@ export function smtpMailbox(): Mailbox {
   };
 }
 
-type Take = (channel: Channel, raw: string, work: () => Received | null) => Promise<Received | null>;
+type Take = (channel: 'email', raw: string) => Promise<unknown>;
 
 /**
  * Reads the mailbox from inside the office. The connection goes out, so email needs no public address at all.
  * The mail host says when something arrives (IMAP IDLE). Every five minutes we also look for ourselves.
  */
-export async function watchMailbox(core: Core, take: Take, stop: AbortSignal) {
+export async function watchMailbox(take: Take, stop: AbortSignal) {
   let wait = 2000;
   while (!stop.aborted) {
     const client = new ImapFlow({
@@ -50,7 +47,7 @@ export async function watchMailbox(core: Core, take: Take, stop: AbortSignal) {
         wait = 2000;
         while (!stop.aborted) {
           const next = new Promise<void>((done) => (arrived = done)); // set before reading, so mail that lands meanwhile is not missed
-          await readNew(core, client, take);
+          await readNew(client, take);
           await Promise.race([next, client.idle()]);
         }
       } finally {
@@ -65,22 +62,19 @@ export async function watchMailbox(core: Core, take: Take, stop: AbortSignal) {
   }
 }
 
-async function readNew(core: Core, client: ImapFlow, take: Take) {
+async function readNew(client: ImapFlow, take: Take) {
   const unread = await client.search({ seen: false }, { uid: true });
   for (const uid of unread || []) {
     const message = await client.fetchOne(String(uid), { source: true }, { uid: true });
     if (!message || !message.source) continue;
-    const raw = message.source.toString('utf8');
     const mail = await simpleParser(message.source);
     const from = mail.from?.value[0];
     // Newsletters and bounces are not students.
     const automatic = mail.headers.has('list-unsubscribe') || /^(auto|bulk)/i.test(String(mail.headers.get('auto-submitted') ?? '')) || /mailer-daemon|no-?reply/i.test(from?.address ?? '');
     if (from?.address && !automatic) {
-      await take('email', raw, () =>
-        receive(core, {
-          channel: 'email', kind: 'message', providerId: mail.messageId ?? `uid-${uid}`, at: mail.date?.getTime(), email: from.address, name: from.name || undefined,
-          text: newText(mail.text ?? '') || '(No text)', meta: { subject: mail.subject ?? '' },
-        }));
+      await take('email', JSON.stringify({
+        FromFull: { Email: from.address, Name: from.name }, Subject: mail.subject, TextBody: mail.text, MessageID: mail.messageId ?? `uid-${uid}`, Date: mail.date?.toISOString(),
+      } satisfies Mail));
     }
     await client.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true });
   }

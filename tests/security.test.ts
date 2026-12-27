@@ -25,6 +25,23 @@ describe('only registered PCs on the office network', () => {
     assert.equal(answer.code, 'network');
   });
 
+  test('a try from outside tells the manager, once an hour for each address', async () => {
+    const told = (ip: string) => o.db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM alerts WHERE kind = 'network' AND detail LIKE ?`, `%${ip}%`)!.n;
+    const elsewhere = await pc(o, 'usr_priya');
+    const from = async (ip: string) => {
+      elsewhere.ip = ip;
+      await elsewhere.get('/api/students');
+      return told(ip);
+    };
+    assert.equal(await from('203.0.113.77'), 1);
+    o.wait(20_000);
+    assert.equal(await from('203.0.113.77'), 1, 'trying again does not fill the list');
+    assert.equal(await from('203.0.113.78'), 1, 'another address is news');
+    o.wait(61 * 60_000);
+    assert.equal(await from('203.0.113.77'), 2, 'and so is the same one an hour later');
+    o.wait(-61 * 60_000 - 20_000);
+  });
+
   test('headers cannot fake an office address', async () => {
     priya.ip = HOME;
     const answer = await priya.send('GET', '/api/students', undefined, { ...(await priya.proof('GET', '/api/students')), 'x-forwarded-for': OFFICE, 'x-real-ip': OFFICE, forwarded: `for=${OFFICE}`, 'cf-connecting-ip': OFFICE });
@@ -270,6 +287,13 @@ test('the break-in checks on the Security page all hold, and clean up after them
   assert.equal(body.length, 15);
   for (const result of body) assert.ok(result.blocked, `${result.title}: ${result.answer}`);
   assert.deepEqual(o.db.get(`SELECT (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM devices) AS devices, (SELECT COUNT(*) FROM alerts) AS alerts`), before);
+});
+
+test('a real alert still comes through while the break-in test runs', async () => {
+  const count = () => o.db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM alerts WHERE kind = 'export' AND user_id = 'usr_arjun'`)!.n;
+  const before = count();
+  await Promise.all([kavita.post('/api/break-in'), arjun.get('/api/students/export')]);
+  assert.equal(count(), before + 1);
 });
 
 test('passwords: wrong ones are refused and five in a row make that name wait', async () => {

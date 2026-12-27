@@ -14,10 +14,10 @@ export function myDay(core: Core, user: User): QueueItem[] {
   const add = (item: QueueItem) => {
     if (!items.has(item.student.id)) items.set(item.student.id, item);
   };
-  const open = `s.stage NOT IN ('enrolled', 'lost')`;
 
   for (const student of rowsWhere(core, user, `s.last_channel = 'walkin' AND s.waiting_since IS NOT NULL`, [], 's.waiting_since', 20)) {
-    add({ student, reason: 'desk', since: student.waitingSince!, due: student.waitingSince, overdue: now - student.waitingSince! > 5 * MINUTE });
+    const due = student.waitingSince! + 5 * MINUTE;
+    add({ student, reason: 'desk', since: student.waitingSince!, due, overdue: due < now });
   }
   for (const student of rowsWhere(core, user, `s.first_contacted_at IS NULL AND s.stage = 'new'`, [], 's.first_due_at', 40)) {
     const due = student.firstContactDueAt ?? student.createdAt;
@@ -27,7 +27,7 @@ export function myDay(core: Core, user: User): QueueItem[] {
     const due = student.waitingSince! + core.settings.replyMinutes * MINUTE;
     add({ student, reason: 'reply', since: student.waitingSince!, due, overdue: due < now });
   }
-  for (const student of rowsWhere(core, user, `s.follow_up_at < ? AND ${open}`, [startOfDay(now) + DAY], 's.follow_up_at', 60)) {
+  for (const student of rowsWhere(core, user, `s.follow_up_at < ?`, [startOfDay(now) + DAY], 's.follow_up_at', 60)) {
     add({ student, reason: 'followup', since: student.followUpAt!, due: student.followUpAt, overdue: student.followUpAt! < now });
   }
   const urgent = [...items.values()].sort((a, b) => Number(b.reason === 'desk') - Number(a.reason === 'desk') || (a.due ?? 0) - (b.due ?? 0));
@@ -59,7 +59,7 @@ export function team(core: Core, user: User): TeamMember[] {
        COALESCE(SUM(s.stage NOT IN ('enrolled', 'lost')), 0) AS open,
        COALESCE(SUM(s.waiting_since IS NOT NULL AND s.waiting_since < ?), 0) AS waiting,
        COALESCE(SUM(s.stage = 'new' AND s.first_contacted_at IS NULL AND s.first_due_at < ?), 0) AS first_overdue,
-       COALESCE(SUM(s.follow_up_at < ? AND s.stage NOT IN ('enrolled', 'lost')), 0) AS follow_overdue,
+       COALESCE(SUM(s.follow_up_at < ?), 0) AS follow_overdue,
        COALESCE(SUM(s.stage = 'enrolled' AND s.stage_at > ?), 0) AS enrolled30,
        (SELECT COUNT(DISTINCT e.student_id) FROM events e WHERE e.user_id = u.id AND e.at > ? AND e.direction = 'out') AS contacts_today
      FROM users u LEFT JOIN teams t ON t.id = u.team_id LEFT JOIN students s ON s.owner_id = u.id AND s.erased_at IS NULL AND s.consent != 'withdrawn'
@@ -150,7 +150,7 @@ export function costNow(core: Core): CostNow {
   const templates = count(`SUM(channel = 'whatsapp' AND direction = 'out' AND json_extract(meta, '$.templateId') IS NOT NULL) AS n`);
   const sms = count(`SUM(channel = 'sms' AND direction = 'out') AS n`);
   const seconds = count(`SUM(CASE WHEN channel = 'call' THEN json_extract(meta, '$.seconds') END) AS n`);
-  const seats = core.db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM users WHERE role = 'counsellor'`)!.n;
+  const seats = core.db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM users WHERE role = 'counsellor' AND left_at IS NULL`)!.n;
   const paid = Math.max(0, replies - rates.whatsappFreeReplies);
   const lines = [
     { label: 'WhatsApp replies', units: `${replies.toLocaleString('en-IN')} sent, first ${rates.whatsappFreeReplies.toLocaleString('en-IN')} free`, amount: paid * rates.whatsappReply },

@@ -96,7 +96,7 @@ export async function sendMessage(core: Core, actor: Actor, studentId: string, i
   if (input.subject) refuseContactSharing(core, actor, studentId, input.subject);
 
   if (channel === 'whatsapp' && !whatsappWindow(core, studentId) && !template?.approvedFor.includes('whatsapp')) {
-    throw new Refusal(409, 'window', `${student.name.split(' ')[0]} last wrote on WhatsApp over 24 hours ago. Pick an approved template to restart the chat.`);
+    throw new Refusal(409, 'window', `${student.name.split(' ')[0]} has not written on WhatsApp in the last 24 hours. Pick an approved message instead.`);
   }
   if (channel === 'sms' && !template?.approvedFor.includes('sms')) {
     throw new Refusal(409, 'template', 'Indian SMS rules allow approved templates only. Pick one.');
@@ -286,7 +286,15 @@ export async function retryFailed(core: Core) {
   }
 }
 
+/** Sends once more and says whether it went. */
 export async function retry(core: Core, row: { id: string; event_id: string; attempts: number }) {
   core.db.run(`DELETE FROM gateway_log WHERE id = ?`, row.id); // deliver() writes a fresh line with the outcome
-  await deliver(core, row.event_id, SYSTEM, row.attempts + 1).catch(() => undefined);
+  try {
+    await deliver(core, row.event_id, SYSTEM, row.attempts + 1);
+  } catch (error) {
+    // We may no longer write to them, for example because they asked us to stop since the first try.
+    setStatus(core, row.event_id, 'failed', { error: error instanceof Refusal ? error.message : 'It could not be sent.' });
+    return false;
+  }
+  return !core.db.get(`SELECT 1 FROM gateway_log WHERE event_id = ? AND ok = 0`, row.event_id);
 }

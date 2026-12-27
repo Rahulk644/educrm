@@ -6,6 +6,7 @@ import { Refusal } from '../core.ts';
 import type { Facts } from '../guard.ts';
 import { isOffice } from '../guard.ts';
 import { sign } from '../gateway/provider.ts';
+import { roomByToken } from '../gateway/send.ts';
 import { TOKEN } from '../timeline.ts';
 import { randomToken } from '../vault.ts';
 import { FIRST, FRESH, LAST, PLACES } from './people.ts';
@@ -198,8 +199,14 @@ export function createSimulator(core: Core, gateway: (request: Request) => Promi
       phone: who.phone,
       threads: { whatsapp: thread('whatsapp'), sms: thread('sms'), email: thread('email') },
       call: call ? { sid: call.sid, state: call.state, incoming: call.incoming, startedAt: call.startedAt } : null,
-      videoLink: videoLinks.get(studentId) ?? null,
+      videoLink: openLink(studentId),
     };
+  };
+  /** The button to join goes away once that call has ended. */
+  const openLink = (studentId: string) => {
+    const link = videoLinks.get(studentId);
+    const room = link && roomByToken(core, link.split('/v/')[1]!);
+    return room && !room.ended_at ? link : null;
   };
 
   const sim = new Hono<{ Bindings: Facts }>();
@@ -265,8 +272,6 @@ export function createSimulator(core: Core, gateway: (request: Request) => Promi
 
   return { sim, http, newcomer, write, person, phone, answer, hangUp, ring };
 }
-
-export type Simulator = ReturnType<typeof createSimulator>;
 
 /** Accounts that point at the stand-ins. Real ones come from .env. */
 export function demoProviders(secret: () => string) {

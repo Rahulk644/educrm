@@ -13,4 +13,3 @@ export function start(core: Core, options: { setupCode?: string | null } = {}) {
   const timer = setInterval(() => void tick(core, guard).catch((error) => console.error(error)), MINUTE / 2);
   return { core, guard, gateway, office, stop: () => clearInterval(timer) };
 }
-export type Running = ReturnType<typeof start>;

@@ -151,7 +151,8 @@ describe('contacts stay masked and nothing leaves in bulk', () => {
       const list = (await who.get<List>('/api/students')).body.rows;
       const paths = ['/api/me', '/api/queue', '/api/pipeline', '/api/options', '/api/templates', '/api/team', '/api/report', '/api/security', '/api/log', '/api/devices', '/api/gateway', '/api/allocation', '/api/students?q=a', '/api/students?sort=name', ...list.slice(0, 25).map((s) => `/api/students/${s.id}`)];
       for (const path of paths) {
-        const { text } = await who.get(path);
+        // Averages and timings end in digits like 3.0000000000195, which are nobody's number. Contacts are always quoted.
+        const text = (await who.get(path)).text.replace(/:-?\d+\.\d+(e-\d+)?/g, ':0');
         for (const value of real) assert.ok(!text.includes(value), `${path} leaks ${value}`);
       }
     }

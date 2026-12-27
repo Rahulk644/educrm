@@ -89,7 +89,7 @@ export class AccessLog {
       const page = this.#db.all<Entry>(`SELECT * FROM access_log WHERE seq > ? ORDER BY seq LIMIT 2000`, after);
       if (!page.length) break;
       const broken = this.check(page, prev, after + 1);
-      if (broken !== null) return { ok: false, entries, firstBad: broken, head: prev, ms: performance.now() - started };
+      if (broken !== null) return { ok: false, entries, firstBad: broken, head: prev, ms: Math.round(performance.now() - started) };
       const last = page.at(-1)!;
       prev = last.hash;
       after = last.seq;
@@ -97,7 +97,7 @@ export class AccessLog {
     }
     const end = this.#db.get<{ seal: string }>(`SELECT seal FROM access_log_end`);
     const whole = entries === 0 ? !end : end?.seal === this.#seal(prev);
-    return { ok: whole, entries, firstBad: whole ? null : after + 1, head: prev, ms: performance.now() - started };
+    return { ok: whole, entries, firstBad: whole ? null : after + 1, head: prev, ms: Math.round(performance.now() - started) };
   }
 
   /** Returns the first entry that does not fit, or null when all of them do. */

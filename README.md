@@ -8,8 +8,7 @@ Student data stays on one PC in the office. Seven channels land on one timeline 
 </p>
 
 <p align="center">
-<a href="https://educrm-nova.vercel.app/demo"><b>Live demo</b></a> ·
-<a href="https://educrm-nova.vercel.app/#video"><b>Video</b></a> ·
+<a href="#try-it"><b>Try it</b></a> ·
 <a href="docs/ARCHITECTURE.md">Architecture</a> ·
 <a href="docs/SECURITY.md">Security note</a> ·
 <a href="docs/COST.md">Cost per seat</a> ·
@@ -23,7 +22,12 @@ Made for TAWG Creatology's problem statement at the NOVA '26 AI Hackathon, IIM B
 
 ## Try it
 
-**[Watch the video](https://educrm-nova.vercel.app/#video)** to see how it works in two and a half minutes, or **[open the live demo](https://educrm-nova.vercel.app/demo)** and use it yourself.
+You need [Node.js](https://nodejs.org) 22.18 or newer. Build the demo, then open `dist/educrm-demo.html` in your browser:
+
+```
+npm ci
+npm run build:one-file
+```
 
 The demo is a whole made-up office running in your browser tab. Pick a role and you are in. Nothing you type leaves the page, and reloading starts a fresh office.
 
@@ -46,9 +50,9 @@ The password for all three is `tamarind-demo-2026`. The logins exist only in the
 5. **Manager, Security, Start the attack.** Fourteen ways in, tried against the running server.
 6. **Open it from home.** The same server, with your PC on home broadband. Nothing loads, and the manager gets an alert.
 
-### Run it on your own PC
+### Run it as a real server
 
-You need [Node.js](https://nodejs.org) 22.18 or newer. There is no database to install and no account to open.
+This runs the office server on your own PC. There is no database to install and no account to open.
 
 ```
 npm ci
@@ -131,7 +135,7 @@ Calls and messages are billed by the phone and message companies, whichever CRM 
 | WhatsApp | Stand-in for the Cloud API | A WhatsApp Business account | Meta's published formats, signatures included. No live account yet |
 | Calls, SMS | Stand-in for Exotel | An Exotel account | Exotel's published formats. No live account yet |
 
-This is the demo on your own PC. In the live demo, everything runs inside one browser tab. The stand-ins post back the providers' own webhook formats, so the code that handles them is the code that would run live. Check each channel once on a real account before you rely on it.
+This is the demo on your own PC. In the one-file demo, everything runs inside one browser tab. The stand-ins post back the providers' own webhook formats, so the code that handles them is the code that would run live. Check each channel once on a real account before you rely on it.
 
 ## Tested
 

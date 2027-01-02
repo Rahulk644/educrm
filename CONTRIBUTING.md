@@ -26,12 +26,12 @@ Run the last two before you send a change. GitHub runs them again on every push 
 - **A new channel or provider:** one file in `src/core/gateway` that turns its format into the shared one in [`receive.ts`](src/core/gateway/receive.ts), and a stand-in for the demo.
 - **A new way someone might break in:** an attack in [`break-in.ts`](src/core/break-in.ts) and a test in [`security.test.ts`](tests/security.test.ts). The number of attacks is also said on the Security page and in the documents.
 
-## The live demo
+## Putting the demo online
 
-[educrm-nova.vercel.app](https://educrm-nova.vercel.app) opens on a front page with two choices: the video, and the demo at [`/demo`](https://educrm-nova.vercel.app/demo). The demo is one file, the whole system in a browser tab. To update them:
+The demo is one file, the whole system in a browser tab. It is not hosted anywhere now. [`deploy/live-demo`](deploy/live-demo) has a front page for it, with two choices: a video and the demo. To host them:
 
 1. Run `npm run build:one-file`.
-2. Copy [`deploy/live-demo`](deploy/live-demo) to a folder outside this repository. Add `dist/educrm-demo.html` as `demo.html`, and the video as `video.mp4`. The video stays out of the repository because of its size.
+2. Copy `deploy/live-demo` to a folder outside this repository. Add `dist/educrm-demo.html` as `demo.html`, and your own video as `video.mp4`.
 3. Deploy that folder.
 
 The settings in [`vercel.json`](deploy/live-demo/vercel.json) stop both pages from contacting any other site.
